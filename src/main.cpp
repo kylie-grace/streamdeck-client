@@ -7,7 +7,7 @@
 #include <esp_sleep.h>
 #include "board_ui.h"
 #include "config_store.h"
-#include "deck_deckConnection.h"
+#include "deck_link.h"
 
 static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
 
