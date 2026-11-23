@@ -132,7 +132,7 @@ Connected, online/Elgato-paired true,5x3, Work Mac and saved Wi-Fi; owner confir
 the grid. Existing saved pairing was reused, with no Mac software change. The
 owner finds the15-button grid/footer too cramped; actions are not yet qualified.
 
-## v0.1.5 deck area candidate
+## v0.1.5 deck area (installed)
 
 The visible deck has a36px header and no permanent footer. Menu has an88x40
 hit area above the key grid; it opens three large controls, and Close/outside
@@ -146,5 +146,14 @@ Ten host groups compile the complete production board UI with recording
 display/hardware stand-ins;39 exact-main/setup groups include Menu release,
 drag cancellation and held-key/no-ghost behavior. Scoped MSVC C4244 exceptions
 for bounded coordinate/validated-port narrowing are recorded. These checks do
-not test physical fonts/SPI/touch/brightness. Production build and physical UI
-qualification remain pending; preserve the current Mac model/pairing on update.
+not test physical fonts/SPI/touch/brightness.
+
+Build-source3106c78 produced1,289,120-byte raw app SHA-256
+`3754aa241f0bb2b2ba502f4c2c8c06af5cbaa9273fece211865f8976d271830e`,
+21,600 bytes spare. App-only programming/independent verification passed with
+other three app digests matching and full protected prefix unchanged. Neutral
+USB after explicit restart confirms0.1.5 Connected/online/Elgato-paired, Work Mac
+5x3, Setup closed; saved pairing reused without Mac changes or a new code.
+Actual new layout/Menu touch is owner-pending. Source/host geometry does not
+establish physical readability, six-button operation or actions/hold/profile
+qualification. See the coordinating STATUS and native-deck-ui-update evidence.
