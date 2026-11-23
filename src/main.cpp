@@ -145,12 +145,17 @@ void stopHeldKey() {
 
 void showSetupAddress() {
     setupShowsLan = WiFi.status() == WL_CONNECTED;
+    lastStatus = "";
+    if (!setupShowsLan && !setupHotspot) {
+        deckui::status("Connecting to Wi-Fi", "Setup will reopen if connection fails.",
+                       config.targets[config.active].name.c_str(), "Please wait...");
+        return;
+    }
     const String detail = "User: deck   Key: " + config.apPassword;
     const String address = setupShowsLan ? "Open http://" + WiFi.localIP().toString()
                                         : "Open http://192.168.4.1";
     deckui::status(setupShowsLan ? "Setup on your Wi-Fi" : "Connect to Deck Setup",
                    detail.c_str(), config.targets[config.active].name.c_str(), address.c_str());
-    lastStatus = "";
 }
 
 void startSetupHotspot() {
