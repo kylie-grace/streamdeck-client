@@ -34,7 +34,8 @@ bool loadConfig(AppConfig &config) {
     Preferences prefs;
     if (!prefs.begin("vdeck", false)) return false;
     const size_t length = prefs.getStringLength("config");
-    String text = length <= 4096 ? prefs.getString("config", "") : String();
+    if (length > 4096) { prefs.end(); return false; }
+    String text = prefs.getString("config", "");
     prefs.end();
     if (!text.isEmpty()) {
         JsonDocument doc;
@@ -53,7 +54,7 @@ bool loadConfig(AppConfig &config) {
     }
     bool changed = text.isEmpty();
     if (config.clientId.isEmpty()) {
-        char id[25];
+        char id[32];
         snprintf(id, sizeof(id), "fnk0104s-%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
         config.clientId = id;
         changed = true;

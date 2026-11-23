@@ -300,9 +300,12 @@ void loop() {
         stopHeldKey();
         touchDown = false;
         if (action == deckui::SwitchTarget) {
+            const auto oldTarget = config.active;
             config.active ^= 1;
-            saveConfig(config);
-            if (setupOpen) showSetup();
+            if (!saveConfig(config)) {
+                config.active = oldTarget;
+                deckui::status("Target could not save", "Try again or return to Launcher.", config.targets[config.active].name.c_str(), "");
+            } else if (setupOpen) showSetup();
             else connectTarget();
         } else if (action == deckui::Setup) {
             if (setupOpen && WiFi.status() == WL_CONNECTED) {
