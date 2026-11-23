@@ -154,6 +154,7 @@ Build-source3106c78 produced1,289,120-byte raw app SHA-256
 other three app digests matching and full protected prefix unchanged. Neutral
 USB after explicit restart confirms0.1.5 Connected/online/Elgato-paired, Work Mac
 5x3, Setup closed; saved pairing reused without Mac changes or a new code.
-Actual new layout/Menu touch is owner-pending. Source/host geometry does not
+Owner confirms larger appearance and Menu/Close without an underlying button
+action; final neutral USB remains Connected/paired/5x3. Source/host geometry does not
 establish physical readability, six-button operation or actions/hold/profile
 qualification. See the coordinating STATUS and native-deck-ui-update evidence.
