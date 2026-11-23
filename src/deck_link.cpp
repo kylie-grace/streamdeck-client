@@ -453,6 +453,9 @@ void DeckLink::begin(const DeckTarget& target, const String& clientId) {
     p.socket.onEvent([owner = &p](WStype_t type, uint8_t* bytes, size_t length) {
         owner->event(type, bytes, length);
     });
+    // This native client has no browser Origin. The library's default file://
+    // header is rejected by DeckBridge's Host/Origin guard before token hello.
+    p.socket.setExtraHeaders("");
     p.socket.begin(p.target.host.c_str(), p.target.port, "/deck/ws", "");
     p.socket.setReconnectInterval(500);
 }

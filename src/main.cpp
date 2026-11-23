@@ -12,7 +12,7 @@
 static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
 
 namespace {
-constexpr const char* kVersion = "0.1.3";
+constexpr const char* kVersion = "0.1.4";
 AppConfig config;
 DeckLink deckConnection;
 // While Setup is explicitly open, serve the AP and the normal LAN interfaces.
