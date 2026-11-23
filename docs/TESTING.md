@@ -42,3 +42,17 @@ Required native checks:
 Real FM1 USB/MIDI regression requires the owner to replace the PC USB connection
 with the pedal. Full original/platform restoration is explicitly deferred,
 not passed. These limits remain visible in the umbrella project.
+
+## Installed device checkpoint
+
+Native v0.1.1 source65006ca is installed in the existing 0x3C0000/0x140000
+slot. Its 1,272,464-byte raw app SHA-256 is
+`3f4e2fab8257f4487c7bf14fa66be1e12dea6cfca0d28e445b4cf051d76732a1`.
+Independent ROM checks matched it alongside Launcher, FM1 Buddy v2 and
+Outrigger, with the table unchanged. The vdeck namespace record matched its
+earlier snapshot with zero CRC errors after the other applications' installation.
+
+The owner observed the setup screen. Firmware boot/status and the UART-requested
+timer return to Launcher passed. Physical footer touch, brightness, configured
+Wi-Fi, live Elgato images/actions and both Mac targets remain owner qualification.
+The current raw image/checksum/readme is hash-verified in the SD firmware library.
