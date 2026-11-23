@@ -9,8 +9,9 @@ Host baseline: upstream DeckBridge502c1fb passes46 focused Node-adapter tests
 (virtual driver8, pure deck17, pure client21). This verifies host logic, not this
 firmware or real CORA/macOS behavior.
 
-Version 0.1.1 brightness and initial setup persistence are implemented, with
-MCU compilation and physical qualification pending for this revision. Source
+Version 0.1.1 brightness and initial setup persistence are implemented and
+compiled, and retained in the installed v0.1.2 update. Physical brightness and
+configured-Wi-Fi qualification remain pending. Source
 review checked the pinned Arduino 3.3.9 LEDC and Wi-Fi persistence APIs. The
 existing portable codec tests do not exercise PWM hardware or SDK NVS writes.
 
@@ -45,7 +46,7 @@ not passed. These limits remain visible in the umbrella project.
 
 ## Installed device checkpoint
 
-Version0.1.2 candidate adds normal-LAN Setup using the displayed IP and a
+Version0.1.2 adds normal-LAN Setup using the displayed IP and a
 screen-key login (user `deck`). The same key protects initial AP setup. It keeps
 the schema/target tokens unchanged and starts a recovery AP after15s of failed
 LAN reconfiguration. Build, guarded app-only update and boot/status/return are
@@ -53,12 +54,24 @@ tracked in the parent STATUS; actual connected-LAN access/fallback and both-Mac
 pairing are separate checks. A host test of the real authorization guard does
 not establish radio/browser behavior.
 
-Native v0.1.1 source65006ca is installed in the existing 0x3C0000/0x140000
-slot. Its 1,272,464-byte raw app SHA-256 is
-`3f4e2fab8257f4487c7bf14fa66be1e12dea6cfca0d28e445b4cf051d76732a1`.
-Independent ROM checks matched it alongside Launcher, FM1 Buddy v2 and
-Outrigger, with the table unchanged. The vdeck namespace record matched its
-earlier snapshot with zero CRC errors after the other applications' installation.
+Native v0.1.2 source42870cb is installed in the existing0x3C0000/0x140000
+slot. Its1,281,008-byte raw app SHA-256 is
+`35df69f843d16249786d9d7ce35dfa2156dd6b1f0166a11036be5c054e29bc75`.
+Build `20261123-120721-streamdeckclient-e0c7f6d3` passed with29,712 bytes spare.
+A guarded paired Launcher/Native ROM update independently verified both apps,
+the byte-identical protected64 KiB prefix and unchanged FM1 image. Outrigger
+was outside the bounded write; its previous digest remains recorded. After
+runtime checks, all six fm1buddy records and the vdeck record matched with zero
+CRC errors. Audit: `audit/flashes/20261123-121119-launcher-ui-f04eb737` in the
+coordinating project's F: tree.
+
+Six host cases compiled the actual authorizeSetup helper with MSVC /W4 /WX:
+missing/wrong user/wrong password/valid/old key after change/new key. Entry
+checks confirm GET and POST authenticate first and POST checks Origin before
+saving. This test starts no listener and does not exercise the SDK HTTP parser.
+Physical status confirmedv0.1.2, initial AP/open Setup, unconfigured Work Mac,
+253,219 free heap and8,187,680 free PSRAM bytes. UART timer return passed.
+Actual connected-LAN login and15s failed-Wi-Fi fallback remain untested.
 
 The owner observed the setup screen. Firmware boot/status and the UART-requested
 timer return to Launcher passed. Physical footer touch, brightness, configured
