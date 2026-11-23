@@ -1,0 +1,318 @@
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <HTTPClient.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include <esp_partition.h>
+#include <esp_sleep.h>
+#include "board_ui.h"
+#include "config_store.h"
+#include "deck_link.h"
+
+static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
+
+namespace {
+AppConfig config;
+DeckLink link;
+WebServer setupServer(80);
+bool setupOpen = false, reconfigure = false, touchDown = false;
+bool wifiWasConnected = false, hadWiFiConnection = false;
+int heldKey = -1;
+deckui::Action pendingAction = deckui::None;
+String pendingCodes[2], setupMessage, lastStatus;
+unsigned long connectingAt = 0;
+
+class BoundedResponse : public Stream {
+public:
+    String text;
+    BoundedResponse() { text.reserve(2048); }
+    size_t write(uint8_t value) override { return write(&value, 1); }
+    size_t write(const uint8_t *data, size_t size) override {
+        if (text.length() + size > 2048) return 0;
+        text.concat(reinterpret_cast<const char *>(data), size);
+        return size;
+    }
+    int available() override { return 0; }
+    int read() override { return -1; }
+    int peek() override { return -1; }
+    void flush() override {}
+};
+
+String html(const String &text) {
+    String result;
+    result.reserve(text.length() + 16);
+    for (char c : text) {
+        if (c == '&') result += "&amp;";
+        else if (c == '<') result += "&lt;";
+        else if (c == '>') result += "&gt;";
+        else if (c == '"') result += "&quot;";
+        else if (c == '\'') result += "&#39;";
+        else result += c;
+    }
+    return result;
+}
+
+void setupPage() {
+    String page = F("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<title>Stream Deck setup</title><style>body{background:#101014;color:#fafafa;font:17px system-ui;max-width:640px;margin:32px auto;padding:16px}"
+                    "h1{color:#ff1493}label{display:block;margin-top:18px}input,select,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin-top:6px;border-radius:8px;border:1px solid #666;background:#222;color:white}"
+                    "button{background:#c80072;border:0;margin-top:24px}small{color:#bbb}input[type=checkbox]{width:auto}</style><h1>Stream Deck setup</h1>");
+    if (!setupMessage.isEmpty()) page += "<p role=status>" + html(setupMessage) + "</p>";
+    page += F("<p>Connect this screen to Wi-Fi, then add each Mac's DeckBridge address and one-time Browser deck pairing code. Existing passwords and pairing stay saved when their fields are blank.</p><form method=post action=/save>");
+    page += "<label>Wi-Fi name<input name=ssid maxlength=32 required value=\"" + html(config.ssid) + "\"></label>";
+    page += F("<label>Wi-Fi password<input name=wifi_pass type=password maxlength=63 autocomplete=new-password></label><label><input name=open_network type=checkbox> This Wi-Fi has no password</label>");
+    for (unsigned i = 0; i < 2; ++i) {
+        String prefix = i == 0 ? "work" : "personal";
+        page += "<h2>" + html(config.targets[i].name) + "</h2><label>DeckBridge IPv4 address<input name=" + prefix + "_host maxlength=15 value=\"" + html(config.targets[i].host) + "\" placeholder=192.168.1.100></label>";
+        page += "<label>Browser deck port<input name=" + prefix + "_port type=number min=1 max=65535 value=" + String(config.targets[i].port) + "></label>";
+        page += "<label>New pairing code<input name=" + prefix + "_code maxlength=16 autocomplete=off></label><small>" + String(config.targets[i].token.isEmpty() ? "Not paired with this bridge" : "Bridge pairing saved") + "</small>";
+    }
+    page += "<label>Active target<select name=active><option value=0" + String(config.active == 0 ? " selected" : "") + ">Work Mac</option><option value=1" + String(config.active == 1 ? " selected" : "") + ">Personal Mac</option></select></label>";
+    page += F("<p>Choose Mini (6 buttons) or MK.2 (15 buttons) in DeckBridge's Browser deck settings. A model change reconnects the screen and may need separate Elgato pairing.</p><button>Save and connect</button></form><p>After saving, tap Setup on the screen to return to your deck.</p></html>");
+    setupServer.sendHeader("Cache-Control", "no-store");
+    setupServer.sendHeader("X-Content-Type-Options", "nosniff");
+    setupServer.send(200, "text/html; charset=utf-8", page);
+}
+
+void savePage() {
+    // A browser cross-origin form cannot reconfigure the device silently.
+    if (setupServer.hasHeader("Origin")) {
+        const String origin = setupServer.header("Origin");
+        if (origin != "http://" + setupServer.hostHeader()) {
+            setupServer.send(403, "text/plain", "Open setup directly on this device.");
+            return;
+        }
+    }
+    AppConfig next = config;
+    next.ssid = setupServer.arg("ssid");
+    String password = setupServer.arg("wifi_pass");
+    if (next.ssid.isEmpty() || next.ssid.length() > 32 || password.length() > 63) {
+        setupServer.send(400, "text/plain", "Check the Wi-Fi name and password length.");
+        return;
+    }
+    if (!password.isEmpty()) next.password = password;
+    if (setupServer.hasArg("open_network")) next.password = "";
+    String codes[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        const String prefix = i == 0 ? "work" : "personal";
+        const String host = setupServer.arg(prefix + "_host");
+        const long port = setupServer.arg(prefix + "_port").toInt();
+        IPAddress address;
+        if ((!host.isEmpty() && (!address.fromString(host) || address == IPAddress(0, 0, 0, 0))) || port < 1 || port > 65535) {
+            setupServer.send(400, "text/plain", "Use a valid bridge IPv4 address and port.");
+            return;
+        }
+        if (host != next.targets[i].host || port != next.targets[i].port) next.targets[i].token = "";
+        next.targets[i].host = host;
+        next.targets[i].port = port;
+        codes[i] = setupServer.arg(prefix + "_code");
+        codes[i].trim();
+        if (codes[i].length() > 16 || (!codes[i].isEmpty() && host.isEmpty())) {
+            setupServer.send(400, "text/plain", "Add the bridge address for each pairing code.");
+            return;
+        }
+    }
+    next.active = setupServer.arg("active") == "1" ? 1 : 0;
+    if (!saveConfig(next)) {
+        setupServer.send(500, "text/plain", "Could not save setup. Existing setup remains available.");
+        return;
+    }
+    config = next;
+    pendingCodes[0] = codes[0];
+    pendingCodes[1] = codes[1];
+    reconfigure = true;
+    setupMessage = "Saved. The screen is connecting. Pairing results will appear here when you refresh.";
+    setupPage();
+}
+
+void stopHeldKey() {
+    if (heldKey >= 0) link.key(heldKey, false);
+    heldKey = -1;
+    pendingAction = deckui::None;
+}
+
+void showSetup() {
+    stopHeldKey();
+    link.stop();
+    if (!setupOpen) {
+        WiFi.mode(WIFI_AP_STA);
+        WiFi.softAP("Deck Setup", config.apPassword.c_str());
+        static const char *headers[] = {"Origin"};
+        setupServer.collectHeaders(headers, 1);
+        setupServer.begin();
+        setupOpen = true;
+    }
+    String detail = "Wi-Fi: Deck Setup   Key: " + config.apPassword;
+    deckui::status("Set up your deck", detail.c_str(), config.targets[config.active].name.c_str(), "Open http://192.168.4.1");
+    lastStatus = "";
+}
+
+void connectTarget() {
+    stopHeldKey();
+    link.stop();
+    lastStatus = "";
+    const auto &target = config.targets[config.active];
+    if (!target.host.isEmpty() && !target.token.isEmpty()) link.begin(target, config.clientId);
+}
+
+void connectWiFi() {
+    link.stop();
+    WiFi.persistent(false);
+    WiFi.setAutoReconnect(true);
+    WiFi.mode(setupOpen ? WIFI_AP_STA : WIFI_STA);
+    WiFi.begin(config.ssid.c_str(), config.password.c_str());
+    connectingAt = millis();
+    hadWiFiConnection = false;
+    lastStatus = "";
+}
+
+bool pairTarget(unsigned index) {
+    auto &target = config.targets[index];
+    WiFiClient client;
+    HTTPClient http;
+    http.setConnectTimeout(1500);
+    http.setTimeout(1500);
+    const String url = "http://" + target.host + ":" + String(target.port) + "/deck/api/pair";
+    if (!http.begin(client, url)) return false;
+    http.addHeader("Content-Type", "application/json");
+    JsonDocument request;
+    request["shortCode"] = pendingCodes[index];
+    request["name"] = "Freenove touchscreen";
+    String body;
+    serializeJson(request, body);
+    const int code = http.POST(body);
+    bool ok = code == 200 || code == 201;
+    BoundedResponse response;
+    if (ok && http.getSize() <= 2048) {
+        // HTTPClient handles chunked framing; the sink bounds decoded data.
+        const int received = http.writeToStream(&response);
+        JsonDocument result;
+        ok = received > 0 && !deserializeJson(result, response.text) && result["token"].is<const char *>();
+        if (ok) {
+            const String token = result["token"].as<String>();
+            ok = token.length() >= 16 && token.length() <= 192;
+            if (ok) {
+                const String oldToken = target.token;
+                target.token = token;
+                if (!saveConfig(config)) { target.token = oldToken; ok = false; }
+            }
+        }
+    } else ok = false;
+    http.end();
+    return ok;
+}
+
+void returnToLauncher() {
+    const esp_partition_t *launcher = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_TEST, nullptr);
+    uint8_t magic = 0;
+    if (!launcher || launcher->address != 0x10000 || esp_partition_read(launcher, 0, &magic, 1) != ESP_OK || magic != 0xE9) {
+        deckui::status("Launcher unavailable", "This installation has no compatible Launcher slot.", "Stream Deck", "Use Setup to change the target");
+        return;
+    }
+    stopHeldKey();
+    link.stop();
+    setupServer.stop();
+    WiFi.disconnect(false);
+    // The existing keyboot loader enters APP_TEST on deep-sleep wake. Preserve
+    // selected OTA and all other app settings; a timer avoids requiring a tap.
+    esp_sleep_enable_timer_wakeup(100000);
+    esp_deep_sleep_start();
+}
+} // namespace
+
+void setup() {
+    Serial.begin(115200);
+    Serial.println("Native Stream Deck client v0.1.0");
+    if (!deckui::begin()) {
+        Serial.println("Display/touch initialization failed");
+        while (true) delay(1000);
+    }
+    if (!loadConfig(config)) {
+        deckui::status("Setup could not load", "Saved data was kept. Restart or use Launcher.", "Stream Deck", "");
+        bool wasTouched = false;
+        while (true) {
+            int16_t x = 0, y = 0;
+            const bool touched = deckui::readTouch(x, y);
+            if (touched && !wasTouched && deckui::hitControl(x, y) == deckui::Launcher) returnToLauncher();
+            wasTouched = touched;
+            delay(10);
+        }
+    }
+    setupServer.on("/", HTTP_GET, setupPage);
+    setupServer.on("/save", HTTP_POST, savePage);
+    setupServer.onNotFound([]() { setupServer.send(404, "text/plain", "Not found"); });
+    if (config.ssid.isEmpty()) showSetup();
+    else connectWiFi();
+}
+
+void loop() {
+    if (setupOpen) setupServer.handleClient();
+    if (reconfigure) { reconfigure = false; stopHeldKey(); connectWiFi(); }
+    const bool wifiConnected = WiFi.status() == WL_CONNECTED;
+    if (!wifiConnected && wifiWasConnected) {
+        stopHeldKey();
+        link.stop();
+        connectingAt = millis();
+        lastStatus = "";
+    }
+    wifiWasConnected = wifiConnected;
+    if (wifiConnected) {
+        hadWiFiConnection = true;
+        if (connectingAt) { connectingAt = 0; if (!setupOpen) connectTarget(); }
+        for (unsigned i = 0; i < 2; ++i) {
+            if (!pendingCodes[i].isEmpty()) {
+                const bool ok = pairTarget(i);
+                pendingCodes[i] = "";
+                setupMessage = config.targets[i].name + (ok ? ": bridge pairing saved. Tap Setup to open your deck." : ": pairing failed. Create a new code in DeckBridge and try again.");
+            }
+        }
+        if (!setupOpen) link.loop();
+    } else if (connectingAt && millis() - connectingAt > 15000 && !setupOpen && !hadWiFiConnection) {
+        showSetup();
+    }
+    if (!setupOpen && !link.online()) {
+        const bool wifi = WiFi.status() == WL_CONNECTED;
+        const auto &target = config.targets[config.active];
+        const String state = !wifi ? "Connecting to Wi-Fi" : target.host.isEmpty() || target.token.isEmpty() ? "Bridge setup needed" : String(link.status());
+        if (state != lastStatus) {
+            const String address = wifi ? WiFi.localIP().toString() : "Tap Setup to configure Wi-Fi";
+            deckui::status(state.c_str(), "Tap Target to switch Macs, or Setup to configure.", target.name.c_str(), address.c_str());
+            lastStatus = state;
+        }
+    }
+
+    int16_t x = 0, y = 0;
+    const bool touched = deckui::readTouch(x, y);
+    if (touched) {
+        if (!touchDown) {
+            touchDown = true;
+            pendingAction = deckui::hitControl(x, y);
+            if (pendingAction == deckui::None && link.online() && link.paired()) {
+                heldKey = deckui::hitKey(x, y);
+                if (heldKey >= 0) link.key(heldKey, true);
+            }
+        } else {
+            if (heldKey >= 0 && deckui::hitKey(x, y) != heldKey) stopHeldKey();
+            if (pendingAction != deckui::None && deckui::hitControl(x, y) != pendingAction) pendingAction = deckui::None;
+        }
+    } else if (touchDown) {
+        const auto action = pendingAction;
+        stopHeldKey();
+        touchDown = false;
+        if (action == deckui::SwitchTarget) {
+            config.active ^= 1;
+            saveConfig(config);
+            if (setupOpen) showSetup();
+            else connectTarget();
+        } else if (action == deckui::Setup) {
+            if (setupOpen && WiFi.status() == WL_CONNECTED) {
+                setupServer.stop();
+                WiFi.softAPdisconnect(true);
+                WiFi.mode(WIFI_STA);
+                setupOpen = false;
+                connectTarget();
+            } else showSetup();
+        } else if (action == deckui::Launcher) returnToLauncher();
+    }
+    delay(5);
+}

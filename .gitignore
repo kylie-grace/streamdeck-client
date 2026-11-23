@@ -1,0 +1,6 @@
+.pio/
+*.bin
+*.elf
+*.map
+secrets*
+local*
