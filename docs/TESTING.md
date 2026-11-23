@@ -45,6 +45,14 @@ not passed. These limits remain visible in the umbrella project.
 
 ## Installed device checkpoint
 
+Version0.1.2 candidate adds normal-LAN Setup using the displayed IP and a
+screen-key login (user `deck`). The same key protects initial AP setup. It keeps
+the schema/target tokens unchanged and starts a recovery AP after15s of failed
+LAN reconfiguration. Build, guarded app-only update and boot/status/return are
+tracked in the parent STATUS; actual connected-LAN access/fallback and both-Mac
+pairing are separate checks. A host test of the real authorization guard does
+not establish radio/browser behavior.
+
 Native v0.1.1 source65006ca is installed in the existing 0x3C0000/0x140000
 slot. Its 1,272,464-byte raw app SHA-256 is
 `3f4e2fab8257f4487c7bf14fa66be1e12dea6cfca0d28e445b4cf051d76732a1`.

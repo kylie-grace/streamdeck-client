@@ -12,11 +12,13 @@
 static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
 
 namespace {
-constexpr const char* kVersion = "0.1.1";
+constexpr const char* kVersion = "0.1.2";
 AppConfig config;
 DeckLink deckConnection;
-WebServer setupServer(IPAddress(192, 168, 4, 1), 80);
+// While Setup is explicitly open, serve the AP and the normal LAN interfaces.
+WebServer setupServer(80);
 bool setupOpen = false, reconfigure = false, touchDown = false;
+bool setupHotspot = false, setupShowsLan = false;
 bool wifiWasConnected = false, hadWiFiConnection = false;
 int heldKey = -1;
 deckui::Action pendingAction = deckui::None;
@@ -53,13 +55,21 @@ String html(const String &text) {
     return result;
 }
 
+bool authorizeSetup() {
+    if (setupServer.authenticate("deck", config.apPassword.c_str())) return true;
+    setupServer.requestAuthentication(BASIC_AUTH, "Freenove setup (user: deck)",
+                                      "Use user deck and the setup key shown on the screen.");
+    return false;
+}
+
 void setupPage() {
+    if (!authorizeSetup()) return;
     String page = F("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                     "<title>Stream Deck setup</title><style>body{background:#101014;color:#fafafa;font:17px system-ui;max-width:640px;margin:32px auto;padding:16px}"
                     "h1{color:#ff1493}label{display:block;margin-top:18px}input,select,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin-top:6px;border-radius:8px;border:1px solid #666;background:#222;color:white}"
                     "button{background:#c80072;border:0;margin-top:24px}small{color:#bbb}input[type=checkbox]{width:auto}</style><h1>Stream Deck setup</h1>");
     if (!setupMessage.isEmpty()) page += "<p role=status>" + html(setupMessage) + "</p>";
-    page += F("<p>Connect this screen to Wi-Fi, then add each Mac's DeckBridge address and one-time Browser deck pairing code. Existing passwords and pairing stay saved when their fields are blank.</p><form method=post action=/save>");
+    page += F("<p>Keep the screen and both Macs on your normal Wi-Fi. This setup page works on that LAN once Wi-Fi is saved; the Deck Setup hotspot is for first setup or recovery. Save each Mac's DeckBridge address and its own one-time pairing code below. Blank password/code fields keep saved values.</p><form method=post action=/save>");
     page += "<label>Wi-Fi name<input name=ssid maxlength=32 required value=\"" + html(config.ssid) + "\"></label>";
     page += F("<label>Wi-Fi password<input name=wifi_pass type=password maxlength=63 autocomplete=new-password></label><label><input name=open_network type=checkbox> This Wi-Fi has no password</label>");
     for (unsigned i = 0; i < 2; ++i) {
@@ -76,6 +86,7 @@ void setupPage() {
 }
 
 void savePage() {
+    if (!authorizeSetup()) return;
     // A browser cross-origin form cannot reconfigure the device silently.
     if (setupServer.hasHeader("Origin")) {
         const String origin = setupServer.header("Origin");
@@ -132,20 +143,33 @@ void stopHeldKey() {
     pendingAction = deckui::None;
 }
 
+void showSetupAddress() {
+    setupShowsLan = WiFi.status() == WL_CONNECTED;
+    const String detail = "User: deck   Key: " + config.apPassword;
+    const String address = setupShowsLan ? "Open http://" + WiFi.localIP().toString()
+                                        : "Open http://192.168.4.1";
+    deckui::status(setupShowsLan ? "Setup on your Wi-Fi" : "Connect to Deck Setup",
+                   detail.c_str(), config.targets[config.active].name.c_str(), address.c_str());
+    lastStatus = "";
+}
+
+void startSetupHotspot() {
+    if (setupHotspot) return;
+    WiFi.mode(WIFI_AP_STA);
+    setupHotspot = WiFi.softAP("Deck Setup", config.apPassword.c_str());
+}
+
 void showSetup() {
     stopHeldKey();
     deckConnection.stop();
+    if (WiFi.status() != WL_CONNECTED) startSetupHotspot();
     if (!setupOpen) {
-        WiFi.mode(WIFI_AP_STA);
-        WiFi.softAP("Deck Setup", config.apPassword.c_str());
         static const char *headers[] = {"Origin"};
         setupServer.collectHeaders(headers, 1);
         setupServer.begin();
         setupOpen = true;
     }
-    String detail = "Wi-Fi: Deck Setup   Key: " + config.apPassword;
-    deckui::status("Set up your deck", detail.c_str(), config.targets[config.active].name.c_str(), "Open http://192.168.4.1");
-    lastStatus = "";
+    showSetupAddress();
 }
 
 void connectTarget() {
@@ -160,7 +184,7 @@ void connectWiFi() {
     deckConnection.stop();
     WiFi.persistent(false);
     WiFi.setAutoReconnect(true);
-    WiFi.mode(setupOpen ? WIFI_AP_STA : WIFI_STA);
+    WiFi.mode(setupHotspot ? WIFI_AP_STA : WIFI_STA);
     WiFi.begin(config.ssid.c_str(), config.password.c_str());
     connectingAt = millis();
     hadWiFiConnection = false;
@@ -243,6 +267,8 @@ void pollConsole() {
             state["app"] = "NativeStreamDeck";
             state["version"] = kVersion;
             state["wifi"] = WiFi.status() == WL_CONNECTED;
+            state["setupOpen"] = setupOpen;
+            state["setupHotspot"] = setupHotspot;
             state["target"] = config.targets[config.active].name;
             state["online"] = deckConnection.online();
             state["paired"] = deckConnection.paired();
@@ -292,6 +318,7 @@ void loop() {
     if (setupOpen) setupServer.handleClient();
     if (reconfigure) { reconfigure = false; stopHeldKey(); connectWiFi(); }
     const bool wifiConnected = WiFi.status() == WL_CONNECTED;
+    if (setupOpen && setupShowsLan != wifiConnected) showSetupAddress();
     if (!wifiConnected && wifiWasConnected) {
         stopHeldKey();
         deckConnection.stop();
@@ -310,8 +337,11 @@ void loop() {
             }
         }
         if (!setupOpen) deckConnection.loop();
-    } else if (connectingAt && millis() - connectingAt > 15000 && !setupOpen && !hadWiFiConnection) {
-        showSetup();
+    } else if (connectingAt && millis() - connectingAt > 15000) {
+        if (setupOpen && !setupHotspot) {
+            startSetupHotspot();
+            showSetupAddress();
+        } else if (!setupOpen && !hadWiFiConnection) showSetup();
     }
     if (!setupOpen && !deckConnection.online()) {
         const bool wifi = WiFi.status() == WL_CONNECTED;
@@ -354,6 +384,7 @@ void loop() {
             if (setupOpen && WiFi.status() == WL_CONNECTED) {
                 setupServer.stop();
                 WiFi.softAPdisconnect(true);
+                setupHotspot = false;
                 WiFi.mode(WIFI_STA);
                 setupOpen = false;
                 connectTarget();

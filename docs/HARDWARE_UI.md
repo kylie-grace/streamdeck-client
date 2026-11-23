@@ -113,6 +113,12 @@ Elgato supplies their images. The UI does not invent actions for blank keys.
 
 ## Validation still required
 
+Version0.1.2 opens Setup on the existing LAN when connected and shows that IP
+URL instead of instructing the Mac to join the hotspot. The page requires user
+`deck` and the device setup key for GET and POST. The same key secures initial
+`Deck Setup` Wi-Fi; failed LAN reconfiguration falls back to the hotspot after15s.
+The server is stopped outside Setup. Real LAN access/recovery remains to test.
+
 Compile with the pinned parent configuration, then validate orientation, all
 touch edges and both grids on the actual board. Verify recognizable button images
 and colors, held/released outlines, dynamic icon changes, target switching,

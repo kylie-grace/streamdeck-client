@@ -10,6 +10,11 @@ Current code is an initial implementation under development. Compilation,
 physical display/input, Wi-Fi, bridge compatibility and actual Elgato pairing
 are separate checks; consult the umbrella STATUS for observed results.
 
+Version 0.1.2 offers the setup page on normal LAN Wi-Fi when connected, protected
+by the setup key displayed on screen. A temporary hotspot remains the initial
+Wi-Fi/recovery route; it is not needed for ordinary target reconfiguration on
+the LAN. Both target tokens and saved Wi-Fi use the unchanged vdeck schema.
+
 Version 0.1.1 applies DeckBridge's 0–100% brightness to the connected grid;
 setup, connection and error screens use full brightness. It selects RAM Wi-Fi
 configuration before the first setup hotspot or station initialization. This
@@ -21,8 +26,12 @@ release's brightness behavior still requires physical qualification.
 - **Target** switches between saved Work Mac and Personal Mac connections.
 - **Setup** opens a local configuration page. On first boot join the screen's
   `Deck Setup` Wi-Fi using the key displayed on the screen, then open
-  `http://192.168.4.1`. Enter your LAN Wi-Fi and each bridge's IPv4/port/pairing
-  code. Blank password/code fields retain existing saved values.
+  `http://192.168.4.1`. Sign in with user **deck** and the displayed setup key
+  (also the hotspot password). Enter your LAN Wi-Fi and each bridge's
+  IPv4/port/pairing code. Blank password/code fields retain saved values.
+- Once Wi-Fi is connected, **Setup** displays the normal LAN URL. Open it from
+  either Mac/phone on that network using the same user/key; no hotspot is started
+  for this path. If a LAN Wi-Fi change fails, the setup hotspot returns after15s.
 - After saving, tap Setup to close setup and connect. Pairing with DeckBridge
   and pairing the virtual dock with the official Elgato application are distinct.
 - **Launcher** releases held keys and returns through the existing bootloader's
