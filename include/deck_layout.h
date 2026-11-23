@@ -33,6 +33,7 @@ inline Rect keyRect(uint8_t cols, uint8_t rows, uint8_t key) {
 }
 
 inline Rect menuButton() { return {400, 3, 72, 30}; }
+inline Rect batteryRect() { return {286, 0, 104, 35}; }
 // A larger hit area includes the full header without reaching the key grid.
 inline Rect menuHit() { return {392, 0, 88, 40}; }
 inline Rect overlayAction(unsigned index) {

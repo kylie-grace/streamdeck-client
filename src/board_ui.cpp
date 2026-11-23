@@ -3,6 +3,7 @@
 // boards/ES3C28P/interface.cpp and src/hal/inputs/touch.cpp at 697f8f3.
 // No FM1 Buddy source or GPL display/touch implementation is used here.
 #include "board_ui.h"
+#include "board_power.h"
 #include "deck_layout.h"
 
 #include <Arduino.h>
@@ -46,6 +47,7 @@ uint16_t scanline[kRowPixels];
 Rect keys[kMaxKeys];
 uint8_t columns = 0, rows = 0;
 char deckTarget[33] = {};
+boardpower::Status batteryState;
 
 void applyBrightness(uint8_t percent) {
     if (!displayReady) return;
@@ -134,13 +136,51 @@ void menuButton(const char *label) {
     centered(label, box.x + box.w / 2, box.y + 7, 2, kWhite);
 }
 
+void drawBattery() {
+    const Rect box = layout::batteryRect();
+    const int x = box.x;
+    screen.fillRect(box.x, box.y, box.w, box.h, kBlack);
+    if (!batteryState.installed) {
+        // Cell presence is declared in Launcher settings, not inferred from
+        // the charger's floating rail. USB-only mode never draws capacity.
+        screen.drawCircle(x + 13, 15, 8, kPink);
+        screen.fillRect(x + 9, 5, 8, 11, kBlack);
+        screen.drawLine(x + 13, 6, x + 13, 16, kPink);
+        screen.drawLine(x + 14, 6, x + 14, 16, kPink);
+        text(batteryState.usbDataConnected ? "USB" : "Power", x + 33, 7, 2, kWhite);
+        text(batteryState.usbDataConnected ? "USB power" : "Battery off", x, 26, 1, kMuted);
+        return;
+    }
+    screen.drawRoundRect(x, 8, 25, 14, 2, kPink);
+    screen.fillRect(x + 25, 12, 3, 6, kPink);
+    if (batteryState.percent >= 0)
+        screen.fillRect(x + 3, 11, 19 * batteryState.percent / 100, 8, kPink);
+    if (batteryState.chargingEstimate) {
+        // MIT Launcher gauge style. The caption identifies the estimate's
+        // source; this board has no readable charger-status pin.
+        const int cx = x + 13, cy = 15;
+        screen.fillTriangle(cx + 2, cy - 6, cx - 5, cy + 2, cx + 1, cy + 2, kBlack);
+        screen.fillTriangle(cx - 2, cy + 6, cx + 5, cy - 2, cx - 1, cy - 2, kBlack);
+        screen.fillTriangle(cx + 1, cy - 5, cx - 3, cy + 1, cx + 1, cy + 1, kWhite);
+        screen.fillTriangle(cx - 1, cy + 5, cx + 3, cy - 1, cx - 1, cy - 1, kWhite);
+    }
+    char percent[7];
+    if (batteryState.percent >= 0) snprintf(percent, sizeof(percent), "~%d%%", batteryState.percent);
+    else snprintf(percent, sizeof(percent), "--%%");
+    text(percent, x + 33, 7, 2, kWhite);
+    const char *caption = batteryState.usbDataConnected ? "USB power" :
+                          batteryState.chargingEstimate ? "Charging ~" : "";
+    text(caption, x, 26, 1, kMuted);
+}
+
 void deckHeader() {
     screen.fillCircle(13, 13, 4, kPink);
-    char name[30];
+    char name[22];
     snprintf(name, sizeof(name), "%s", *deckTarget ? deckTarget : "Stream Deck");
     if (strlen(deckTarget) >= sizeof(name)) memcpy(name + sizeof(name) - 4, "...", 4);
     text(name, 25, 4, 2, kWhite);
     text(pairedState ? "Elgato paired" : "Pair in Elgato", 25, 23, 1, pairedState ? kGreen : kMuted);
+    drawBattery();
     menuButton("Menu");
     screen.drawFastHLine(8, layout::headerHeight - 1, kWidth - 16, kOutline);
 }
@@ -298,6 +338,20 @@ void brightness(uint8_t percent) {
     if (percent > 100) return;
     deckBrightness = percent;
     applyBrightness(deckVisible && !menuVisible ? deckBrightness : 100);
+}
+
+void battery(const boardpower::Status &state) {
+    boardpower::Status next = state;
+    if (next.percent < 0 || next.percent > 100) next.percent = -1;
+    const bool changed = next.installed != batteryState.installed ||
+                         next.usbDataConnected != batteryState.usbDataConnected ||
+                         (next.installed && (next.percent != batteryState.percent ||
+                                             next.chargingEstimate != batteryState.chargingEstimate));
+    batteryState = next;
+    if (changed && displayReady && deckVisible && !menuVisible) {
+        drawBattery();
+        screen.display(false);
+    }
 }
 
 void setupMode(bool open) {

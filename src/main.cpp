@@ -6,13 +6,14 @@
 #include <esp_partition.h>
 #include <esp_sleep.h>
 #include "board_ui.h"
+#include "board_power.h"
 #include "config_store.h"
 #include "deck_link.h"
 
 static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
 
 namespace {
-constexpr const char* kVersion = "0.1.5";
+constexpr const char* kVersion = "0.1.6";
 AppConfig config;
 DeckLink deckConnection;
 // While Setup is explicitly open, serve the AP and the normal LAN interfaces.
@@ -370,6 +371,12 @@ void pollConsole() {
             state["state"] = deckConnection.status();
             state["freeHeap"] = ESP.getFreeHeap();
             state["freePsram"] = ESP.getFreePsram();
+            const auto power = boardpower::poll();
+            state["batteryInstalled"] = power.installed;
+            state["batteryMv"] = power.millivolts;
+            state["batteryPercentEstimate"] = power.installed ? power.percent : -1;
+            state["usbDataConnected"] = power.usbDataConnected;
+            state["chargingEstimate"] = power.installed && power.chargingEstimate;
             serializeJson(state, Serial);
             Serial.println();
         } else if (length) Serial.println("ERR use status, setup or launcher");
@@ -409,6 +416,7 @@ void setup() {
 
 void loop() {
     pollConsole();
+    deckui::battery(boardpower::poll());
     if (setupOpen) setupServer.handleClient();
     if (reconfigure) {
         reconfigure = false;

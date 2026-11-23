@@ -3,6 +3,8 @@
 
 #include <cstdint>
 
+namespace boardpower { struct Status; }
+
 // All calls belong to the application loop task. Network callbacks must not
 // render concurrently. This module does not send key events or change boot state.
 namespace deckui {
@@ -26,6 +28,10 @@ void toggleMenu();
 // Bridge brightness for the visible deck. Status/setup screens stay at 100%.
 // Percentages outside 0..100 are ignored; this does not persist settings.
 void brightness(uint8_t percent);
+
+// Cache board power estimates; only the deck header renders them. Hidden
+// status/menu screens retain the latest value without repainting underneath.
+void battery(const boardpower::Status &state);
 
 // Only 3x2 and 5x3 are accepted. Same layout/target preserves received icons;
 // changing either clears them. Key indices are row-major, starting at zero.

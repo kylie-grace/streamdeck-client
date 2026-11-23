@@ -158,3 +158,20 @@ Owner confirms larger appearance and Menu/Close without an underlying button
 action; final neutral USB remains Connected/paired/5x3. Source/host geometry does not
 establish physical readability, six-button operation or actions/hold/profile
 qualification. See the coordinating STATUS and native-deck-ui-update evidence.
+
+## v0.1.6 battery header candidate
+
+Reuse the pinned MIT Launcher voltage/charging helper and GPIO9/equal100K
+divider sampling. Eight ADC readings at most once per second; no battery curve
+change. `launcher/batInstalled` is read through NVS_READONLY once on startup,
+with missing/invalid values Off. Native never writes that shared preference.
+The gauge/~% and USB/rising-voltage hint occupy only the area beside Menu;
+invalid readings show --%, Off shows power status without phantom capacity.
+Only changed visible fields redraw that region; hidden-menu updates are cached.
+Both key grids, touch routing and target/pairing schema are unchanged.
+
+Eighteen full-board UI host groups and39 actual main/setup groups pass, including
+battery bounds/repaint/cache, invalid/full/Off states and retained Menu behavior.
+Actual ADC/NVS/USB sampler tests, production build and physical header appearance
+are recorded separately by the umbrella project. Percentage accuracy, battery
+current/full state and runtime are not inferred from a header or successful build.

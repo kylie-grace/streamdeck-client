@@ -26,3 +26,12 @@ and build instructions. Preserve ELF/map/build outputs privately now; an ELF alo
 is not a claim that LGPL distribution requirements have been fulfilled. No public
 release is currently authorized. No FM1 Buddy GPL code or Freenove noncommercial
 vendor implementation/artwork was copied into this client.
+# Launcher battery helper
+
+Native0.1.6 reuses `include/battery_status.h` byte-for-byte from Launcher
+`0098336d32e74f11f4b01e7ab3aeecd289c09453` as
+`include/launcher_battery_status.h`. GPIO9 sampling is derived from that commit's
+board interface. Both are MIT; the complete original copyright/terms and source
+provenance are retained in `third_party/launcher-battery`. No GPL/FM1 code is
+used. The native wrapper reads the existing Launcher battery-installed choice
+read-only and adds no shared-setting writes or third-party dependency install.

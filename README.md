@@ -6,9 +6,15 @@ images. This client displays those images and sends down/up events; it does not
 implement its own macro engine or embed a browser.
 
 The project belongs to [esp32-platform](https://gitea.katrax.xyz/katrax/esp32-platform).
-Current code is an initial implementation under development. Compilation,
-physical display/input, Wi-Fi, bridge compatibility and actual Elgato pairing
-are separate checks; consult the umbrella STATUS for observed results.
+Work Mac connection/Elgato pairing and the enlarged deck/Menu are observed on
+hardware. Actions, holds, profile changes and the personal Intel Mac still need
+qualification; consult the umbrella STATUS for exact installed versions/results.
+
+Version0.1.6 adds the estimated battery gauge beside Menu without reducing the
+grid. It uses Launcher's **Settings → Battery installed** choice read-only,
+the same GPIO9 voltage estimate (`~%`), and the requested USB/rising-voltage
+charging hint. It does not recalibrate capacity or measure charge current.
+The borrowed MIT helper/notice is in `third_party/launcher-battery`.
 
 Version 0.1.2 offers the setup page on normal LAN Wi-Fi when connected, protected
 by the setup key displayed on screen. A temporary hotspot remains the initial
@@ -23,8 +29,9 @@ release's brightness behavior still requires physical qualification.
 - Mini: three columns, two rows. MK.2: five columns, three rows.
 - Select the virtual model in DeckBridge's Browser deck settings. The screen
   follows the server's layout and reconnects on a supported model restart.
-- **Target** switches between saved Work Mac and Personal Mac connections.
-- **Setup** opens a local configuration page. On first boot join the screen's
+- **Menu → Switch Mac** switches saved Work Mac/Personal Mac connections.
+- **Menu → Setup** opens configuration from a connected deck. Status/setup
+  screens retain large footer controls. On first boot join the screen's
   `Deck Setup` Wi-Fi using the key displayed on the screen, then open
   `http://192.168.4.1`. Sign in with user **deck** and the displayed setup key
   (also the hotspot password). Enter your LAN Wi-Fi and each bridge's
@@ -32,9 +39,10 @@ release's brightness behavior still requires physical qualification.
 - Once Wi-Fi is connected, **Setup** displays the normal LAN URL. Open it from
   either Mac/phone on that network using the same user/key; no hotspot is started
   for this path. If a LAN Wi-Fi change fails, the setup hotspot returns after15s.
-- After saving, tap Setup to close setup and connect. Pairing with DeckBridge
+- After saving, wait for the page's automatic pairing result, then tap **Done**
+  to close setup and connect. Pairing with DeckBridge
   and pairing the virtual dock with the official Elgato application are distinct.
-- **Launcher** releases held keys and returns through the existing bootloader's
+- **Menu → Launcher** releases held keys and returns through the existing bootloader's
   deep-sleep entry. Launcher must be in APP_TEST at0x10000 with DDLB=false;
   bootToApp=false keeps its menu open. No custom bootloader is installed here.
 
