@@ -181,5 +181,6 @@ Sourcee46966a builds to1,302,480 bytes, SHA-256
 other three apps and the full protected prefix match. Post-restart runtime
 reports0.1.6 Work Mac5x3 Connected/online/paired, shared battery choice On,
 3557mV/~30%, USB data/charging hint true. Existing token reused, Mac unchanged.
-Actual new header appearance is owner-pending. Percentage accuracy and battery
+Owner confirms the new icon/estimate/USB hint clearly visible beside Menu.
+Percentage accuracy and battery
 current/full state/runtime are not inferred from a header or successful build.
