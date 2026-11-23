@@ -7,14 +7,14 @@
 #include <esp_sleep.h>
 #include "board_ui.h"
 #include "config_store.h"
-#include "deck_link.h"
+#include "deck_deckConnection.h"
 
 static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
 
 namespace {
 AppConfig config;
-DeckLink link;
-WebServer setupServer(80);
+DeckLink deckConnection;
+WebServer setupServer(IPAddress(192, 168, 4, 1), 80);
 bool setupOpen = false, reconfigure = false, touchDown = false;
 bool wifiWasConnected = false, hadWiFiConnection = false;
 int heldKey = -1;
@@ -126,14 +126,14 @@ void savePage() {
 }
 
 void stopHeldKey() {
-    if (heldKey >= 0) link.key(heldKey, false);
+    if (heldKey >= 0) deckConnection.key(heldKey, false);
     heldKey = -1;
     pendingAction = deckui::None;
 }
 
 void showSetup() {
     stopHeldKey();
-    link.stop();
+    deckConnection.stop();
     if (!setupOpen) {
         WiFi.mode(WIFI_AP_STA);
         WiFi.softAP("Deck Setup", config.apPassword.c_str());
@@ -149,14 +149,14 @@ void showSetup() {
 
 void connectTarget() {
     stopHeldKey();
-    link.stop();
+    deckConnection.stop();
     lastStatus = "";
     const auto &target = config.targets[config.active];
-    if (!target.host.isEmpty() && !target.token.isEmpty()) link.begin(target, config.clientId);
+    if (!target.host.isEmpty() && !target.token.isEmpty()) deckConnection.begin(target, config.clientId);
 }
 
 void connectWiFi() {
-    link.stop();
+    deckConnection.stop();
     WiFi.persistent(false);
     WiFi.setAutoReconnect(true);
     WiFi.mode(setupOpen ? WIFI_AP_STA : WIFI_STA);
@@ -210,13 +210,52 @@ void returnToLauncher() {
         return;
     }
     stopHeldKey();
-    link.stop();
+    deckConnection.stop();
     setupServer.stop();
     WiFi.disconnect(false);
+    Serial.println("OK returning to Launcher");
+    Serial.flush();
     // The existing keyboot loader enters APP_TEST on deep-sleep wake. Preserve
     // selected OTA and all other app settings; a timer avoids requiring a tap.
     esp_sleep_enable_timer_wakeup(100000);
     esp_deep_sleep_start();
+}
+
+void pollConsole() {
+    static char line[48];
+    static size_t length = 0;
+    static bool overflow = false;
+    while (Serial.available()) {
+        const char c = Serial.read();
+        if (c == '\r') continue;
+        if (c != '\n') {
+            if (length + 1 < sizeof(line)) line[length++] = c;
+            else overflow = true;
+            continue;
+        }
+        line[length] = 0;
+        if (overflow) Serial.println("ERR command too long");
+        else if (!strcmp(line, "launcher")) returnToLauncher();
+        else if (!strcmp(line, "setup")) { showSetup(); Serial.println("OK setup opened"); }
+        else if (!strcmp(line, "status")) {
+            JsonDocument state;
+            state["app"] = "NativeStreamDeck";
+            state["version"] = "0.1.0";
+            state["wifi"] = WiFi.status() == WL_CONNECTED;
+            state["target"] = config.targets[config.active].name;
+            state["online"] = deckConnection.online();
+            state["paired"] = deckConnection.paired();
+            state["columns"] = deckConnection.cols();
+            state["rows"] = deckConnection.rows();
+            state["state"] = deckConnection.status();
+            state["freeHeap"] = ESP.getFreeHeap();
+            state["freePsram"] = ESP.getFreePsram();
+            serializeJson(state, Serial);
+            Serial.println();
+        } else if (length) Serial.println("ERR use status, setup or launcher");
+        length = 0;
+        overflow = false;
+    }
 }
 } // namespace
 
@@ -246,12 +285,13 @@ void setup() {
 }
 
 void loop() {
+    pollConsole();
     if (setupOpen) setupServer.handleClient();
     if (reconfigure) { reconfigure = false; stopHeldKey(); connectWiFi(); }
     const bool wifiConnected = WiFi.status() == WL_CONNECTED;
     if (!wifiConnected && wifiWasConnected) {
         stopHeldKey();
-        link.stop();
+        deckConnection.stop();
         connectingAt = millis();
         lastStatus = "";
     }
@@ -266,14 +306,14 @@ void loop() {
                 setupMessage = config.targets[i].name + (ok ? ": bridge pairing saved. Tap Setup to open your deck." : ": pairing failed. Create a new code in DeckBridge and try again.");
             }
         }
-        if (!setupOpen) link.loop();
+        if (!setupOpen) deckConnection.loop();
     } else if (connectingAt && millis() - connectingAt > 15000 && !setupOpen && !hadWiFiConnection) {
         showSetup();
     }
-    if (!setupOpen && !link.online()) {
+    if (!setupOpen && !deckConnection.online()) {
         const bool wifi = WiFi.status() == WL_CONNECTED;
         const auto &target = config.targets[config.active];
-        const String state = !wifi ? "Connecting to Wi-Fi" : target.host.isEmpty() || target.token.isEmpty() ? "Bridge setup needed" : String(link.status());
+        const String state = !wifi ? "Connecting to Wi-Fi" : target.host.isEmpty() || target.token.isEmpty() ? "Bridge setup needed" : String(deckConnection.status());
         if (state != lastStatus) {
             const String address = wifi ? WiFi.localIP().toString() : "Tap Setup to configure Wi-Fi";
             deckui::status(state.c_str(), "Tap Target to switch Macs, or Setup to configure.", target.name.c_str(), address.c_str());
@@ -287,9 +327,9 @@ void loop() {
         if (!touchDown) {
             touchDown = true;
             pendingAction = deckui::hitControl(x, y);
-            if (pendingAction == deckui::None && link.online() && link.paired()) {
+            if (pendingAction == deckui::None && deckConnection.online() && deckConnection.paired()) {
                 heldKey = deckui::hitKey(x, y);
-                if (heldKey >= 0) link.key(heldKey, true);
+                if (heldKey >= 0) deckConnection.key(heldKey, true);
             }
         } else {
             if (heldKey >= 0 && deckui::hitKey(x, y) != heldKey) stopHeldKey();
