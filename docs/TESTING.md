@@ -159,7 +159,7 @@ action; final neutral USB remains Connected/paired/5x3. Source/host geometry doe
 establish physical readability, six-button operation or actions/hold/profile
 qualification. See the coordinating STATUS and native-deck-ui-update evidence.
 
-## v0.1.6 battery header candidate
+## v0.1.6 battery header (installed)
 
 Reuse the pinned MIT Launcher voltage/charging helper and GPIO9/equal100K
 divider sampling. Eight ADC readings at most once per second; no battery curve
@@ -172,6 +172,14 @@ Both key grids, touch routing and target/pairing schema are unchanged.
 
 Eighteen full-board UI host groups and39 actual main/setup groups pass, including
 battery bounds/repaint/cache, invalid/full/Off states and retained Menu behavior.
-Actual ADC/NVS/USB sampler tests, production build and physical header appearance
-are recorded separately by the umbrella project. Percentage accuracy, battery
-current/full state and runtime are not inferred from a header or successful build.
+Nine actual ADC/NVS/USB sampler host groups also pass, with no NVS write API in
+the harness. Launcher/helper and original MIT notice hashes match exactly.
+
+Sourcee46966a builds to1,302,480 bytes, SHA-256
+`c044f9c0af830e2272d9dc71611370432fcdf2ec653eb187dc9ee9ae2b556f3d`,
+8,240 bytes spare. App-only programming and independent verification pass;
+other three apps and the full protected prefix match. Post-restart runtime
+reports0.1.6 Work Mac5x3 Connected/online/paired, shared battery choice On,
+3557mV/~30%, USB data/charging hint true. Existing token reused, Mac unchanged.
+Actual new header appearance is owner-pending. Percentage accuracy and battery
+current/full state/runtime are not inferred from a header or successful build.
