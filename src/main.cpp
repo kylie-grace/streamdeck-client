@@ -12,6 +12,7 @@
 static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
 
 namespace {
+constexpr const char* kVersion = "0.1.1";
 AppConfig config;
 DeckLink deckConnection;
 WebServer setupServer(IPAddress(192, 168, 4, 1), 80);
@@ -240,7 +241,7 @@ void pollConsole() {
         else if (!strcmp(line, "status")) {
             JsonDocument state;
             state["app"] = "NativeStreamDeck";
-            state["version"] = "0.1.0";
+            state["version"] = kVersion;
             state["wifi"] = WiFi.status() == WL_CONNECTED;
             state["target"] = config.targets[config.active].name;
             state["online"] = deckConnection.online();
@@ -260,8 +261,10 @@ void pollConsole() {
 } // namespace
 
 void setup() {
+    // Select RAM radio configuration before first STA or setup-AP initialization.
+    WiFi.persistent(false);
     Serial.begin(115200);
-    Serial.println("Native Stream Deck client v0.1.0");
+    Serial.printf("Native Stream Deck client v%s\n", kVersion);
     if (!deckui::begin()) {
         Serial.println("Display/touch initialization failed");
         while (true) delay(1000);

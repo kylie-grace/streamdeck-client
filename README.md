@@ -10,6 +10,11 @@ Current code is an initial implementation under development. Compilation,
 physical display/input, Wi-Fi, bridge compatibility and actual Elgato pairing
 are separate checks; consult the umbrella STATUS for observed results.
 
+Version 0.1.1 applies DeckBridge's 0–100% brightness to the connected grid;
+setup, connection and error screens use full brightness. It selects RAM Wi-Fi
+configuration before the first setup hotspot or station initialization. This
+release's brightness behavior still requires physical qualification.
+
 - Mini: three columns, two rows. MK.2: five columns, three rows.
 - Select the virtual model in DeckBridge's Browser deck settings. The screen
   follows the server's layout and reconnects on a supported model restart.

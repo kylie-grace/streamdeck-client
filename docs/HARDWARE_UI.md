@@ -30,6 +30,13 @@ same proven panel configuration as Launcher:
 `begin()` releases retained GPIO holds on backlight 45 and touch reset 18 before
 initializing them. It keeps TFT CS high during startup, initially blanks the
 backlight, initializes the existing panel driver and then enables the backlight.
+Version 0.1.1 controls active-high GPIO 45 with Arduino 3.3.9's pin-based
+`ledcAttach`/`ledcWrite` APIs at 5 kHz and 8-bit resolution, matching the proven
+Launcher HAL configuration. `deckui::brightness(0..100)` retains the bridge's
+requested grid level in RAM; status/setup/error screens temporarily use 100%.
+Returning to the deck reapplies the requested level, including zero. A failed
+PWM attachment falls back to full backlight so recovery controls stay legible.
+Physical PWM range and intermediate-level appearance remain untested.
 Touch initialization uses SensorLib's polling mode. No application data, NVS,
 SD contents or partition table is modified by this module.
 
@@ -47,6 +54,7 @@ copied. Launcher and each dependency retain their own upstream license notices.
 | Arduino_GFX | `2ef1b8f958818b4cba66728df4c2f78bb77f0321` | Mutable-buffer `Arduino_GFX::draw16bitRGBBitmap` bulk transfer |
 | SensorLib | `19a338eb271ef0ab6ad271a934cbfb2cd20086c6` | `touch/TouchDrvFT6X36.hpp`, `setPins`, `begin`, `interruptPolling`, `setThreshold`, `getTouchPoints` |
 | ESP32 Arduino / ESP-IDF | Parent build pin | `Wire`, GPIO, `gpio_hold_dis`, PSRAM-capable `heap_caps_malloc` |
+| ESP32 Arduino 3.3.9 LEDC | Pinned core `esp32-hal-ledc.h` | `ledcAttach(pin, frequency, resolution)`, `ledcWrite(pin, duty)`, `ledcDetach(pin)` |
 
 The application must enable and initialize the board's 8 MB OPI PSRAM through
 its existing ESP32-S3 build configuration. `begin()` reserves one 192,000-byte

@@ -9,6 +9,21 @@ Host baseline: upstream DeckBridge502c1fb passes46 focused Node-adapter tests
 (virtual driver8, pure deck17, pure client21). This verifies host logic, not this
 firmware or real CORA/macOS behavior.
 
+Version 0.1.1 brightness and initial setup persistence are implemented, with
+MCU compilation and physical qualification pending for this revision. Source
+review checked the pinned Arduino 3.3.9 LEDC and Wi-Fi persistence APIs. The
+existing portable codec tests do not exercise PWM hardware or SDK NVS writes.
+
+For qualification, send welcome brightness 0, 50 and 100, plus a welcome without
+the field (defaults to 100), then change `brightness.level` while connected.
+Negative, over-100, fractional, string, boolean and null levels must produce a
+visible protocol error; an update without a level is also invalid. Confirm
+setup/disconnect/error screens restore full brightness and returning to the
+grid reapplies its requested value. Compare the shared SDK and original FM1
+settings before and after first-boot AP setup: `WiFi.persistent(false)` now runs
+before any radio mode initialization; application configuration remains in
+`vdeck`. These checks have not yet been performed on this revision.
+
 Required native checks:
 
 1. Build/image validation, RAM/flash size, safe dynamic install and original FM1

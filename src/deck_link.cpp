@@ -203,6 +203,11 @@ struct DeckLink::Impl {
             return fail("Bridge protocol error", true);
         }
         if (!strcmp(type, "welcome")) {
+            const JsonVariantConst brightness = msg["brightness"];
+            if (!brightness.isUnbound() &&
+                (!brightness.is<unsigned>() || brightness.as<unsigned>() > 100))
+                return fail("Invalid bridge brightness", true);
+            const uint8_t level = brightness.isUnbound() ? 100 : brightness.as<uint8_t>();
             if (live || !msg["v"].is<unsigned>() || msg["v"].as<unsigned>() != 1 ||
                 !msg["paired"].is<bool>() || !layout(msg["layout"]))
                 return fail("Unsupported deck layout", true);
@@ -213,6 +218,7 @@ struct DeckLink::Impl {
             socket.setReconnectInterval(500);
             state = elgato ? "Connected" : "Waiting for Elgato";
             lastPing = millis();
+            deckui::brightness(level);
             deckui::deck(columns, rowCount, target.name.c_str(), elgato);
             for (uint8_t key = 0; key < keyCount; ++key) deckui::icon(key, nullptr, 0);
             return;
@@ -231,7 +237,11 @@ struct DeckLink::Impl {
             Slot& slot = slots[msg["k"].as<unsigned>()];
             slot.length = 0;
             slot.clear = slot.pending = true;
-        } else if (strcmp(type, "pong") && strcmp(type, "brightness")) {
+        } else if (!strcmp(type, "brightness")) {
+            if (!msg["level"].is<unsigned>() || msg["level"].as<unsigned>() > 100)
+                return fail("Invalid bridge brightness", true);
+            deckui::brightness(msg["level"].as<uint8_t>());
+        } else if (strcmp(type, "pong")) {
             fail("Bridge protocol error", true);
         }
     }

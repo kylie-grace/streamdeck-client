@@ -40,6 +40,8 @@ struct Rect {
 tft_display screen;
 TouchDrvFT6X36 touch;
 bool displayReady = false, touchReady = false, deckVisible = false, pairedState = false;
+bool backlightPwm = false;
+uint8_t deckBrightness = 100;
 uint16_t *iconCache = nullptr;
 uint16_t iconSides[kMaxKeys] = {};
 bool keyDown[kMaxKeys] = {};
@@ -47,6 +49,23 @@ uint16_t scanline[kRowPixels];
 Rect keys[kMaxKeys];
 uint8_t columns = 0, rows = 0;
 char deckTarget[33] = {};
+
+void applyBrightness(uint8_t percent) {
+    if (!displayReady) return;
+    // Arduino 3.3.9 uses pin-based LEDC APIs. Same 5kHz/8-bit configuration as
+    // Launcher's MIT brightness HAL; this panel's backlight is active high.
+    const uint32_t duty = (static_cast<uint32_t>(percent) * 255 + 50) / 100;
+    if (!backlightPwm) backlightPwm = ledcAttach(45, 5000, 8);
+    if (backlightPwm && ledcWrite(45, duty)) return;
+    ledcDetach(45);
+    backlightPwm = ledcAttach(45, 5000, 8);
+    if (backlightPwm && ledcWrite(45, duty)) return;
+    // Keep recovery/setup legible if the PWM peripheral cannot be attached.
+    ledcDetach(45);
+    backlightPwm = false;
+    pinMode(45, OUTPUT);
+    digitalWrite(45, HIGH);
+}
 
 Rect footer(unsigned index) {
     constexpr int width = (kWidth - 16 - 2 * kGap) / 3;
@@ -173,7 +192,7 @@ bool begin() {
     if (!displayReady) return false;
     screen.setTextWrap(false, false);
     screen.fillScreen(kBlack);
-    digitalWrite(45, HIGH);
+    applyBrightness(100);
 
     if (!touchReady) {
         Wire.begin(16, 15);
@@ -222,6 +241,7 @@ void status(const char *title, const char *detail, const char *target, const cha
     deckVisible = false;
     memset(keyDown, 0, sizeof(keyDown));
     if (!displayReady) return;
+    applyBrightness(100);
     screen.fillScreen(kBlack);
     header(target, "Stream Deck", false);
     int nextY = wrapped(title, 16, 67, kWidth - 32, 126, 3, kWhite);
@@ -234,6 +254,12 @@ void status(const char *title, const char *detail, const char *target, const cha
     screen.display(false);
 }
 
+void brightness(uint8_t percent) {
+    if (percent > 100) return;
+    deckBrightness = percent;
+    applyBrightness(deckVisible ? deckBrightness : 100);
+}
+
 void deck(uint8_t cols, uint8_t rowCount, const char *target, bool paired) {
     if (!displayReady) return;
     if (!((cols == 3 && rowCount == 2) || (cols == 5 && rowCount == 3))) {
@@ -244,6 +270,7 @@ void deck(uint8_t cols, uint8_t rowCount, const char *target, bool paired) {
     const bool sameDeck = columns == cols && rows == rowCount &&
                           strncmp(deckTarget, name, sizeof(deckTarget) - 1) == 0;
     if (sameDeck && deckVisible) {
+        applyBrightness(deckBrightness);
         if (pairedState != paired) {
             screen.fillRect(0, 0, kWidth, 43, kBlack);
             header(target, paired ? "Elgato paired" : "Pair in Elgato", paired);
@@ -275,6 +302,7 @@ void deck(uint8_t cols, uint8_t rowCount, const char *target, bool paired) {
     deckVisible = true;
     controls();
     screen.display(false);
+    applyBrightness(deckBrightness);
 }
 
 void icon(uint8_t key, const uint16_t *pixels, uint16_t side) {
