@@ -12,7 +12,7 @@
 static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
 
 namespace {
-constexpr const char* kVersion = "0.1.4";
+constexpr const char* kVersion = "0.1.5";
 AppConfig config;
 DeckLink deckConnection;
 // While Setup is explicitly open, serve the AP and the normal LAN interfaces.
@@ -509,6 +509,10 @@ void loop() {
                 deckui::status("Target could not save", "Try again or return to Launcher.", config.targets[config.active].name.c_str(), "");
             } else if (setupOpen) showSetup();
             else connectTarget();
+        } else if (action == deckui::Menu) {
+            // Menu opens/closes only after release, with any held key released.
+            // The overlay consumes outside taps instead of passing them to keys.
+            deckui::toggleMenu();
         } else if (action == deckui::Setup) {
             if (setupOpen) closeSetup();
             else showSetup();

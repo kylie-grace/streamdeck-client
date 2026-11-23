@@ -6,7 +6,7 @@
 // All calls belong to the application loop task. Network callbacks must not
 // render concurrently. This module does not send key events or change boot state.
 namespace deckui {
-enum Action { None, SwitchTarget, Setup, Launcher };
+enum Action { None, SwitchTarget, Setup, Launcher, Menu };
 
 bool begin();
 
@@ -18,6 +18,10 @@ void status(const char *title, const char *detail, const char *target, const cha
 
 // Keep the same footer actions; explicit Setup mode labels the middle one Done.
 void setupMode(bool open);
+
+// Deck-only navigation overlay. Call after touch release and releasing any
+// held deck key. Incoming icons/state remain cached until the menu closes.
+void toggleMenu();
 
 // Bridge brightness for the visible deck. Status/setup screens stay at 100%.
 // Percentages outside 0..100 are ignored; this does not persist settings.
@@ -32,7 +36,9 @@ void deck(uint8_t cols, uint8_t rows, const char *target, bool paired);
 void icon(uint8_t key, const uint16_t *pixels, uint16_t side);
 void pressed(int key, bool down);
 
-// Status screens have no active key grid. Footer controls remain available.
+// Status screens retain their large footer. A visible deck uses its header
+// Menu button instead. The overlay disables all keys; non-action overlay taps
+// return Menu so they close it after release without reaching the grid below.
 int hitKey(int16_t x, int16_t y);
 Action hitControl(int16_t x, int16_t y);
 } // namespace deckui

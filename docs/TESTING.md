@@ -126,3 +126,25 @@ and HTTP101 without Origin. Source4ca6a7d clears extra headers before begin
 and advances to0.1.4, preserving saved pairing/schema and the bridge guard.
 Build/focused regression and physical connection checks are pending; do not
 infer a live deck from the upgrade-only unauthenticated probe.
+
+The0.1.4 app-only update/independent verification passed. Neutral USB reports
+Connected, online/Elgato-paired true,5x3, Work Mac and saved Wi-Fi; owner confirms
+the grid. Existing saved pairing was reused, with no Mac software change. The
+owner finds the15-button grid/footer too cramped; actions are not yet qualified.
+
+## v0.1.5 deck area candidate
+
+The visible deck has a36px header and no permanent footer. Menu has an88x40
+hit area above the key grid; it opens three large controls, and Close/outside
+taps dismiss without reaching keys. Status/setup retain their large footer and
+Done. Both grid sizes use y42..312: Mini cells149x131 with123px square icons,
+MK.2 cells86x84 with76px icons (previously50px). Icons preserve aspect ratio.
+Overlay updates retain latest icons/clear/press/paired/brightness without drawing
+underneath; close repaints current data. Status/target/layout changes clear it.
+
+Ten host groups compile the complete production board UI with recording
+display/hardware stand-ins;39 exact-main/setup groups include Menu release,
+drag cancellation and held-key/no-ghost behavior. Scoped MSVC C4244 exceptions
+for bounded coordinate/validated-port narrowing are recorded. These checks do
+not test physical fonts/SPI/touch/brightness. Production build and physical UI
+qualification remain pending; preserve the current Mac model/pairing on update.

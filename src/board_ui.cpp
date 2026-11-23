@@ -3,6 +3,7 @@
 // boards/ES3C28P/interface.cpp and src/hal/inputs/touch.cpp at 697f8f3.
 // No FM1 Buddy source or GPL display/touch implementation is used here.
 #include "board_ui.h"
+#include "deck_layout.h"
 
 #include <Arduino.h>
 #include <DisplayDrivers.h>
@@ -21,27 +22,22 @@
 
 namespace deckui {
 namespace {
-constexpr int kWidth = 480, kHeight = 320;
+constexpr int kWidth = layout::width, kHeight = layout::height;
 constexpr int kFooterY = 268, kFooterHeight = 44;
-constexpr int kGridTop = 50, kGridHeight = 208, kGap = 10;
+constexpr int kFooterGap = 10;
 constexpr int kMaxKeys = 15, kMaxIconSide = 80, kRowPixels = 128;
 constexpr size_t kPixelsPerKey = kMaxIconSide * kMaxIconSide;
 constexpr size_t kCacheBytes = kMaxKeys * kPixelsPerKey * sizeof(uint16_t);
 constexpr uint16_t kBlack = 0x0000, kWhite = 0xFFFF, kPink = 0xF8B2;
 constexpr uint16_t kSurface = 0x1082, kOutline = 0x3186, kMuted = 0xAD55, kGreen = 0x07D5;
 
-struct Rect {
-    int16_t x = 0, y = 0, w = 0, h = 0;
-    bool contains(int16_t px, int16_t py) const {
-        return px >= x && px < x + w && py >= y && py < y + h;
-    }
-};
+using layout::Rect;
 
 tft_display screen;
 TouchDrvFT6X36 touch;
 bool displayReady = false, touchReady = false, deckVisible = false, pairedState = false;
 bool backlightPwm = false;
-bool setupVisible = false;
+bool setupVisible = false, menuVisible = false;
 uint8_t deckBrightness = 100;
 uint16_t *iconCache = nullptr;
 uint16_t iconSides[kMaxKeys] = {};
@@ -69,8 +65,8 @@ void applyBrightness(uint8_t percent) {
 }
 
 Rect footer(unsigned index) {
-    constexpr int width = (kWidth - 16 - 2 * kGap) / 3;
-    return {static_cast<int16_t>(8 + index * (width + kGap)), kFooterY, width, kFooterHeight};
+    constexpr int width = (kWidth - 16 - 2 * kFooterGap) / 3;
+    return {static_cast<int16_t>(8 + index * (width + kFooterGap)), kFooterY, width, kFooterHeight};
 }
 
 void text(const char *value, int x, int y, uint8_t size, uint16_t color) {
@@ -120,7 +116,7 @@ int wrapped(const char *value, int x, int y, int width, int bottom, uint8_t size
     return y;
 }
 
-void header(const char *target, const char *state, bool paired) {
+void statusHeader(const char *target, const char *state, bool paired) {
     screen.fillCircle(13, 20, 4, kPink);
     char name[25];
     snprintf(name, sizeof(name), "%s", target && *target ? target : "Stream Deck");
@@ -129,6 +125,24 @@ void header(const char *target, const char *state, bool paired) {
     const int stateWidth = screen.textWidth(state);
     text(state, kWidth - 12 - stateWidth, 16, 1, paired ? kGreen : kMuted);
     screen.drawFastHLine(8, 41, kWidth - 16, kOutline);
+}
+
+void menuButton(const char *label) {
+    const Rect box = layout::menuButton();
+    screen.fillRoundRect(box.x, box.y, box.w, box.h, 6, kSurface);
+    screen.drawRoundRect(box.x, box.y, box.w, box.h, 6, kPink);
+    centered(label, box.x + box.w / 2, box.y + 7, 2, kWhite);
+}
+
+void deckHeader() {
+    screen.fillCircle(13, 13, 4, kPink);
+    char name[30];
+    snprintf(name, sizeof(name), "%s", *deckTarget ? deckTarget : "Stream Deck");
+    if (strlen(deckTarget) >= sizeof(name)) memcpy(name + sizeof(name) - 4, "...", 4);
+    text(name, 25, 4, 2, kWhite);
+    text(pairedState ? "Elgato paired" : "Pair in Elgato", 25, 23, 1, pairedState ? kGreen : kMuted);
+    menuButton("Menu");
+    screen.drawFastHLine(8, layout::headerHeight - 1, kWidth - 16, kOutline);
 }
 
 void controls() {
@@ -155,7 +169,7 @@ void drawKey(uint8_t key) {
     screen.fillRoundRect(box.x, box.y, box.w, box.h, 8, kSurface);
     const uint16_t side = iconSides[key];
     if (side && iconCache) {
-        const int outSide = std::min<int>(kRowPixels, std::min(box.w, box.h) - 12);
+        const int outSide = std::min<int>(kRowPixels, std::min(box.w, box.h) - 8);
         const int left = box.x + (box.w - outSide) / 2;
         const int top = box.y + (box.h - outSide) / 2;
         const uint16_t *source = iconCache + key * kPixelsPerKey;
@@ -172,6 +186,30 @@ void drawKey(uint8_t key) {
         centered(number, box.x + box.w / 2, box.y + (box.h - 16) / 2, 2, kMuted);
     }
     keyOutline(key);
+}
+
+void drawDeck() {
+    screen.fillScreen(kBlack);
+    deckHeader();
+    for (uint8_t key = 0; key < columns * rows; ++key) drawKey(key);
+    screen.display(false);
+    applyBrightness(deckBrightness);
+}
+
+void drawMenu() {
+    screen.fillScreen(kBlack);
+    text("Deck menu", 16, 9, 2, kWhite);
+    menuButton("Close");
+    screen.drawFastHLine(8, layout::headerHeight - 1, kWidth - 16, kOutline);
+    static const char *labels[] = {"Switch Mac", "Setup", "Launcher"};
+    for (unsigned i = 0; i < 3; ++i) {
+        const Rect box = layout::overlayAction(i);
+        screen.fillRoundRect(box.x, box.y, box.w, box.h, 8, kSurface);
+        screen.drawRoundRect(box.x, box.y, box.w, box.h, 8, kPink);
+        centered(labels[i], box.x + box.w / 2, box.y + 24, 2, kWhite);
+    }
+    screen.display(false);
+    applyBrightness(100);
 }
 } // namespace
 
@@ -240,11 +278,12 @@ bool readTouch(int16_t &x, int16_t &y) {
 
 void status(const char *title, const char *detail, const char *target, const char *address) {
     deckVisible = false;
+    menuVisible = false;
     memset(keyDown, 0, sizeof(keyDown));
     if (!displayReady) return;
     applyBrightness(100);
     screen.fillScreen(kBlack);
-    header(target, "Stream Deck", false);
+    statusHeader(target, "Stream Deck", false);
     int nextY = wrapped(title, 16, 67, kWidth - 32, 126, 3, kWhite);
     wrapped(detail, 16, nextY + 12, kWidth - 32, address && *address ? 212 : 250, 2, kMuted);
     if (address && *address) {
@@ -258,21 +297,32 @@ void status(const char *title, const char *detail, const char *target, const cha
 void brightness(uint8_t percent) {
     if (percent > 100) return;
     deckBrightness = percent;
-    applyBrightness(deckVisible ? deckBrightness : 100);
+    applyBrightness(deckVisible && !menuVisible ? deckBrightness : 100);
 }
 
 void setupMode(bool open) {
     if (setupVisible == open) return;
     setupVisible = open;
-    if (displayReady) {
+    if (menuVisible) {
+        menuVisible = false;
+        if (displayReady && deckVisible) drawDeck();
+    }
+    if (displayReady && !deckVisible) {
         controls();
         screen.display(false);
     }
 }
 
+void toggleMenu() {
+    if (!displayReady || !deckVisible) return;
+    menuVisible = !menuVisible;
+    if (menuVisible) drawMenu();
+    else drawDeck();
+}
+
 void deck(uint8_t cols, uint8_t rowCount, const char *target, bool paired) {
     if (!displayReady) return;
-    if (!((cols == 3 && rowCount == 2) || (cols == 5 && rowCount == 3))) {
+    if (!layout::validGrid(cols, rowCount)) {
         status("Choose a layout", "Use the six-button or fifteen-button layout in Setup.", target, nullptr);
         return;
     }
@@ -280,13 +330,14 @@ void deck(uint8_t cols, uint8_t rowCount, const char *target, bool paired) {
     const bool sameDeck = columns == cols && rows == rowCount &&
                           strncmp(deckTarget, name, sizeof(deckTarget) - 1) == 0;
     if (sameDeck && deckVisible) {
-        applyBrightness(deckBrightness);
-        if (pairedState != paired) {
-            screen.fillRect(0, 0, kWidth, 43, kBlack);
-            header(target, paired ? "Elgato paired" : "Pair in Elgato", paired);
+        const bool changed = pairedState != paired;
+        pairedState = paired;
+        applyBrightness(menuVisible ? 100 : deckBrightness);
+        if (changed && !menuVisible) {
+            screen.fillRect(0, 0, kWidth, layout::headerHeight, kBlack);
+            deckHeader();
             screen.display(false);
         }
-        pairedState = paired;
         return;
     }
     if (!sameDeck) {
@@ -296,30 +347,20 @@ void deck(uint8_t cols, uint8_t rowCount, const char *target, bool paired) {
     snprintf(deckTarget, sizeof(deckTarget), "%s", name);
     columns = cols;
     rows = rowCount;
-    const int width = (kWidth - 16 - (columns - 1) * kGap) / columns;
-    const int height = (kGridHeight - (rows - 1) * kGap) / rows;
-    const int left = (kWidth - (columns * width + (columns - 1) * kGap)) / 2;
-    const int top = kGridTop + (kGridHeight - (rows * height + (rows - 1) * kGap)) / 2;
-    screen.fillScreen(kBlack);
-    header(target, paired ? "Elgato paired" : "Pair in Elgato", paired);
     for (uint8_t key = 0; key < columns * rows; ++key) {
-        keys[key] = {static_cast<int16_t>(left + (key % columns) * (width + kGap)),
-                     static_cast<int16_t>(top + (key / columns) * (height + kGap)),
-                     static_cast<int16_t>(width), static_cast<int16_t>(height)};
-        drawKey(key);
+        keys[key] = layout::keyRect(columns, rows, key);
     }
     pairedState = paired;
     deckVisible = true;
-    controls();
-    screen.display(false);
-    applyBrightness(deckBrightness);
+    menuVisible = false;
+    drawDeck();
 }
 
 void icon(uint8_t key, const uint16_t *pixels, uint16_t side) {
     if (key >= kMaxKeys || !iconCache || side > kMaxIconSide) return;
     iconSides[key] = pixels ? side : 0;
     if (pixels && side) memcpy(iconCache + key * kPixelsPerKey, pixels, side * side * sizeof(uint16_t));
-    if (deckVisible && key < columns * rows) {
+    if (deckVisible && !menuVisible && key < columns * rows) {
         drawKey(key);
         screen.display(false);
     }
@@ -329,14 +370,14 @@ void pressed(int key, bool down) {
     if (key < 0 || key >= kMaxKeys) return;
     if (keyDown[key] == down) return;
     keyDown[key] = down;
-    if (deckVisible && key < columns * rows) {
+    if (deckVisible && !menuVisible && key < columns * rows) {
         keyOutline(key);
         screen.display(false);
     }
 }
 
 int hitKey(int16_t x, int16_t y) {
-    if (!deckVisible) return -1;
+    if (!deckVisible || menuVisible) return -1;
     for (uint8_t key = 0; key < columns * rows; ++key) {
         if (keys[key].contains(x, y)) return key;
     }
@@ -345,6 +386,16 @@ int hitKey(int16_t x, int16_t y) {
 
 Action hitControl(int16_t x, int16_t y) {
     static constexpr Action actions[] = {SwitchTarget, Setup, Launcher};
+    if (deckVisible) {
+        if (menuVisible) {
+            for (unsigned i = 0; i < 3; ++i) {
+                if (layout::overlayAction(i).contains(x, y)) return actions[i];
+            }
+            // The whole overlay consumes taps, including the gaps and Close.
+            return Rect{0, 0, kWidth, kHeight}.contains(x, y) ? Menu : None;
+        }
+        return layout::menuHit().contains(x, y) ? Menu : None;
+    }
     for (unsigned i = 0; i < 3; ++i) {
         if (footer(i).contains(x, y)) return actions[i];
     }
