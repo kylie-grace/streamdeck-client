@@ -80,7 +80,7 @@ timer return to Launcher passed. Physical footer touch, brightness, Wi-Fi recove
 live Elgato images/actions and both Mac targets remain owner qualification.
 The current raw image/checksum/readme is hash-verified in the SD firmware library.
 
-## v0.1.3 setup candidate (source only)
+## v0.1.3 setup correction (installed)
 
 The new source preserves an already-connected Wi-Fi session for code/address-only
 saves, redirects successful POST saves with HTTP303 to GET `/`, and polls an
@@ -98,11 +98,31 @@ A15s Wi-Fi failure discards never-attempted codes with an explicit failure resul
 retains recovery Setup/AP access and permits correcting Wi-Fi through a new save.
 Closing Setup reconnects using the final saved token, after pairing processing.
 
-Required regression cases: unchanged-credential code save without Wi-Fi.begin;
+Regression coverage: unchanged-credential code save without Wi-Fi.begin;
 actual credential change and15s recovery; POST303/Location/no-store and refresh
 without resubmission; authenticated/unauthenticated status and secret exclusion;
 409 without mutation; independent target results; Done refusal and later success;
 pair-complete-before-deck-begin ordering and no automatic consumed-code retry.
-Physical LAN/browser/auth/Done behavior and real bridge/Elgato pairing remain
-unverified for this source revision. Host stand-ins do not establish radio,
-HTTP-parser, touchscreen or macOS behavior, nor identify the owner's prior failure.
+36 host groups execute the actual handlers/loop/pairing with real ArduinoJson
+and SDK/network mocks. Generated page JavaScript syntax and six retained auth
+cases pass. MSVC/W4/WX has a recorded scoped C4244 exception around the existing
+range-validated port assignment. These are host checks, not radio/framing tests.
+
+Code8887a97 built to1,288,128 bytes (22,592 bytes spare), raw SHA-256
+`a0eafd362ba955128deb25ee9e30a03709f02c7c30d3db15ea45091258a0a479`.
+App-only programming and independent ROM verification passed; Launcher, FM1
+and Outrigger digests match before/after, full protected64 KiB prefix exact.
+Neutral USB confirms0.1.3, saved Wi-Fi and Work target; UART Setup opens on LAN
+without hotspot. An early status query got no response; neutral retry passed
+without another reset/reflash. Actual updated browser feedback/Done and real
+bridge/Elgato pairing remain unverified. Host checks do not identify the exact
+cause of the owner's prior failure. The coordinating STATUS/evidence contains
+the complete build/program/runtime audit and the pending owner code attempt.
+
+The owner then tapped Done; USB confirms the live connection attempts but
+repeats Reconnecting. Pinned WebSockets sends Origin:file:// by default. An
+actual Mac read-only upgrade probe gets a closed connection with that header
+and HTTP101 without Origin. Source4ca6a7d clears extra headers before begin
+and advances to0.1.4, preserving saved pairing/schema and the bridge guard.
+Build/focused regression and physical connection checks are pending; do not
+infer a live deck from the upgrade-only unauthenticated probe.
