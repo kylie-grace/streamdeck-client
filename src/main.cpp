@@ -12,18 +12,22 @@
 static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
 
 namespace {
-constexpr const char* kVersion = "0.1.2";
+constexpr const char* kVersion = "0.1.3";
 AppConfig config;
 DeckLink deckConnection;
 // While Setup is explicitly open, serve the AP and the normal LAN interfaces.
 WebServer setupServer(80);
 bool setupOpen = false, reconfigure = false, touchDown = false;
+bool reconfigureWifi = false, targetReconnectNeeded = false;
 bool setupHotspot = false, setupShowsLan = false;
 bool wifiWasConnected = false, hadWiFiConnection = false;
 int heldKey = -1;
 deckui::Action pendingAction = deckui::None;
 String pendingCodes[2], setupMessage, lastStatus;
+String pairingResults[2];
 unsigned long connectingAt = 0;
+
+bool pairingPending() { return !pendingCodes[0].isEmpty() || !pendingCodes[1].isEmpty(); }
 
 class BoundedResponse : public Stream {
 public:
@@ -68,7 +72,7 @@ void setupPage() {
                     "<title>Stream Deck setup</title><style>body{background:#101014;color:#fafafa;font:17px system-ui;max-width:640px;margin:32px auto;padding:16px}"
                     "h1{color:#ff1493}label{display:block;margin-top:18px}input,select,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin-top:6px;border-radius:8px;border:1px solid #666;background:#222;color:white}"
                     "button{background:#c80072;border:0;margin-top:24px}small{color:#bbb}input[type=checkbox]{width:auto}</style><h1>Stream Deck setup</h1>");
-    if (!setupMessage.isEmpty()) page += "<p role=status>" + html(setupMessage) + "</p>";
+    page += "<p id=setup-status role=status aria-live=polite>" + html(setupMessage) + "</p>";
     page += F("<p>Keep the screen and both Macs on your normal Wi-Fi. This setup page works on that LAN once Wi-Fi is saved; the Deck Setup hotspot is for first setup or recovery. Save each Mac's DeckBridge address and its own one-time pairing code below. Blank password/code fields keep saved values.</p><form method=post action=/save>");
     page += "<label>Wi-Fi name<input name=ssid maxlength=32 required value=\"" + html(config.ssid) + "\"></label>";
     page += F("<label>Wi-Fi password<input name=wifi_pass type=password maxlength=63 autocomplete=new-password></label><label><input name=open_network type=checkbox> This Wi-Fi has no password</label>");
@@ -76,17 +80,50 @@ void setupPage() {
         String prefix = i == 0 ? "work" : "personal";
         page += "<h2>" + html(config.targets[i].name) + "</h2><label>DeckBridge IPv4 address<input name=" + prefix + "_host maxlength=15 value=\"" + html(config.targets[i].host) + "\" placeholder=192.168.1.100></label>";
         page += "<label>Browser deck port<input name=" + prefix + "_port type=number min=1 max=65535 value=" + String(config.targets[i].port) + "></label>";
-        page += "<label>New pairing code<input name=" + prefix + "_code maxlength=16 autocomplete=off></label><small>" + String(config.targets[i].token.isEmpty() ? "Not paired with this bridge" : "Bridge pairing saved") + "</small>";
+        const String pairState = !pairingResults[i].isEmpty() ? pairingResults[i] :
+            String(config.targets[i].token.isEmpty() ? "Not paired with this bridge" : "Bridge pairing saved");
+        page += "<label>New pairing code<input name=" + prefix + "_code maxlength=16 autocomplete=off></label><small id=pair-" + String(i) + ">" + html(pairState) + "</small>";
     }
     page += "<label>Active target<select name=active><option value=0" + String(config.active == 0 ? " selected" : "") + ">Work Mac</option><option value=1" + String(config.active == 1 ? " selected" : "") + ">Personal Mac</option></select></label>";
-    page += F("<p>Choose Mini (6 buttons) or MK.2 (15 buttons) in DeckBridge's Browser deck settings. A model change reconnects the screen and may need separate Elgato pairing.</p><button>Save and connect</button></form><p>After saving, tap Setup on the screen to return to your deck.</p></html>");
+    page += F("<p>Choose Mini (6 buttons) or MK.2 (15 buttons) in DeckBridge's Browser deck settings. A model change reconnects the screen and may need separate Elgato pairing.</p><button id=save-button>Save and connect</button></form><p>Wait for pairing results, then tap Done on the screen to return to your deck.</p>"
+              "<script>(()=>{let timer,closed=false,failures=0;const status=document.getElementById('setup-status');"
+              "async function poll(){if(closed)return;const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),3500);"
+              "try{const response=await fetch('/status',{cache:'no-store',credentials:'same-origin',signal:controller.signal});"
+              "if(!response.ok){if([401,403,404].includes(response.status))closed=true;throw new Error('status');}"
+              "const result=await response.json();failures=0;status.textContent=result.message;"
+              "result.targets.forEach((target,index)=>{const label=document.getElementById('pair-'+index);if(label)label.textContent=target.pending?'Pairing pending...':target.message||(target.tokenPresent?'Bridge pairing saved':'Not paired with this bridge');});"
+              "document.getElementById('save-button').disabled=!!result.pending;if(!result.setupOpen){closed=true;status.textContent='Setup closed. Tap Setup on the screen to reopen it.';}"
+              "}catch(error){if(++failures>=3)closed=true;status.textContent=closed?'Setup is unavailable or closed. Tap Setup on the screen and reopen this page.':'Waiting for the screen...';}"
+              "finally{clearTimeout(timeout);}if(!closed)timer=setTimeout(poll,1000);}"
+              "window.addEventListener('pagehide',()=>{closed=true;clearTimeout(timer);});poll();})();</script></html>");
     setupServer.sendHeader("Cache-Control", "no-store");
     setupServer.sendHeader("X-Content-Type-Options", "nosniff");
     setupServer.send(200, "text/html; charset=utf-8", page);
 }
 
+void statusPage() {
+    if (!authorizeSetup()) return;
+    JsonDocument status;
+    status["message"] = setupMessage;
+    status["setupOpen"] = setupOpen;
+    status["pending"] = reconfigure || pairingPending();
+    JsonArray targets = status["targets"].to<JsonArray>();
+    for (unsigned i = 0; i < 2; ++i) {
+        JsonObject target = targets.add<JsonObject>();
+        target["tokenPresent"] = !config.targets[i].token.isEmpty();
+        target["pending"] = !pendingCodes[i].isEmpty();
+        target["message"] = pairingResults[i];
+    }
+    String body;
+    serializeJson(status, body);
+    setupServer.sendHeader("Cache-Control", "no-store");
+    setupServer.sendHeader("X-Content-Type-Options", "nosniff");
+    setupServer.send(200, "application/json; charset=utf-8", body);
+}
+
 void savePage() {
     if (!authorizeSetup()) return;
+    setupServer.sendHeader("Cache-Control", "no-store");
     // A browser cross-origin form cannot reconfigure the device silently.
     if (setupServer.hasHeader("Origin")) {
         const String origin = setupServer.header("Origin");
@@ -94,6 +131,10 @@ void savePage() {
             setupServer.send(403, "text/plain", "Open setup directly on this device.");
             return;
         }
+    }
+    if (reconfigure || pairingPending()) {
+        setupServer.send(409, "text/plain", "Pairing or setup is pending. Wait for the result before saving again.");
+        return;
     }
     AppConfig next = config;
     next.ssid = setupServer.arg("ssid");
@@ -125,6 +166,7 @@ void savePage() {
         }
     }
     next.active = setupServer.arg("active") == "1" ? 1 : 0;
+    const bool wifiChanged = next.ssid != config.ssid || next.password != config.password;
     if (!saveConfig(next)) {
         setupServer.send(500, "text/plain", "Could not save setup. Existing setup remains available.");
         return;
@@ -132,9 +174,14 @@ void savePage() {
     config = next;
     pendingCodes[0] = codes[0];
     pendingCodes[1] = codes[1];
+    for (unsigned i = 0; i < 2; ++i)
+        pairingResults[i] = codes[i].isEmpty() ? "" : "Pairing queued";
+    reconfigureWifi = wifiChanged || WiFi.status() != WL_CONNECTED;
     reconfigure = true;
-    setupMessage = "Saved. The screen is connecting. Pairing results will appear here when you refresh.";
-    setupPage();
+    setupMessage = reconfigureWifi ? "Saved. Connecting to Wi-Fi; pairing results will appear here." :
+        pairingPending() ? "Saved. Pairing queued; wait for the result below." : "Saved. Tap Done on the screen to open your deck.";
+    setupServer.sendHeader("Location", "/");
+    setupServer.send(303, "text/plain", "Saved. Open setup to view progress.");
 }
 
 void stopHeldKey() {
@@ -151,7 +198,8 @@ void showSetupAddress() {
                        config.targets[config.active].name.c_str(), "Please wait...");
         return;
     }
-    const String detail = "User: deck   Key: " + config.apPassword;
+    const String detail = "User: deck   Key: " + config.apPassword +
+        (setupMessage.isEmpty() ? "" : "\n" + setupMessage);
     const String address = setupShowsLan ? "Open http://" + WiFi.localIP().toString()
                                         : "Open http://192.168.4.1";
     deckui::status(setupShowsLan ? "Setup on your Wi-Fi" : "Connect to Deck Setup",
@@ -174,12 +222,14 @@ void showSetup() {
         setupServer.begin();
         setupOpen = true;
     }
+    deckui::setupMode(true);
     showSetupAddress();
 }
 
 void connectTarget() {
     stopHeldKey();
     deckConnection.stop();
+    targetReconnectNeeded = false;
     lastStatus = "";
     const auto &target = config.targets[config.active];
     if (!target.host.isEmpty() && !target.token.isEmpty()) deckConnection.begin(target, config.clientId);
@@ -196,14 +246,40 @@ void connectWiFi() {
     lastStatus = "";
 }
 
-bool pairTarget(unsigned index) {
+bool closeSetup() {
+    if (!setupOpen) return true;
+    if (reconfigure || pairingPending()) {
+        setupMessage = "Pairing is pending. Wait for the result, then tap Done.";
+        showSetupAddress();
+        return false;
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+        setupMessage = "Waiting for Wi-Fi. Check setup in your browser.";
+        showSetupAddress();
+        return false;
+    }
+    setupServer.stop();
+    if (setupHotspot) {
+        WiFi.softAPdisconnect(true);
+        setupHotspot = false;
+        WiFi.mode(WIFI_STA);
+    }
+    setupOpen = false;
+    deckui::setupMode(false);
+    connectTarget();
+    return true;
+}
+
+// Empty means success. Only fixed messages/status numbers leave this function:
+// server bodies may contain credentials and must never become UI/log text.
+String pairTarget(unsigned index) {
     auto &target = config.targets[index];
     WiFiClient client;
     HTTPClient http;
     http.setConnectTimeout(1500);
     http.setTimeout(1500);
     const String url = "http://" + target.host + ":" + String(target.port) + "/deck/api/pair";
-    if (!http.begin(client, url)) return false;
+    if (!http.begin(client, url)) return "Could not open the bridge address. Check its IPv4 address and Browser deck port.";
     http.addHeader("Content-Type", "application/json");
     JsonDocument request;
     request["shortCode"] = pendingCodes[index];
@@ -211,25 +287,37 @@ bool pairTarget(unsigned index) {
     String body;
     serializeJson(request, body);
     const int code = http.POST(body);
-    bool ok = code == 200 || code == 201;
     BoundedResponse response;
-    if (ok && http.getSize() <= 2048) {
-        // HTTPClient handles chunked framing; the sink bounds decoded data.
-        const int received = http.writeToStream(&response);
-        JsonDocument result;
-        ok = received > 0 && !deserializeJson(result, response.text) && result["token"].is<const char *>();
-        if (ok) {
-            const String token = result["token"].as<String>();
-            ok = token.length() >= 16 && token.length() <= 192;
-            if (ok) {
-                const String oldToken = target.token;
-                target.token = token;
-                if (!saveConfig(config)) { target.token = oldToken; ok = false; }
-            }
-        }
-    } else ok = false;
+    // Decode chunked bodies too, but never retain more than 2048 bytes.
+    const int received = code > 0 && http.getSize() <= 2048 ? http.writeToStream(&response) : -1;
     http.end();
-    return ok;
+    if (code <= 0) {
+        return "Bridge request failed (transport " + String(code) + "). Check the Mac address, Browser deck port and shared LAN. Check the Mac paired-device list before retrying: a lost reply can still follow acceptance.";
+    }
+    JsonDocument result;
+    const bool parsed = received > 0 && !deserializeJson(result, response.text);
+    if (code == 403) {
+        if (parsed && result["code"] == "invalid")
+            return "The bridge rejected the code (HTTP 403). Use Pair a device under DeckBridge Settings > Browser deck, not the Elgato pairing PIN.";
+        return "The bridge refused the request (HTTP 403). Check its IPv4 address and Browser deck port; this is not a confirmed wrong-code result.";
+    }
+    if (code == 410) return "The code expired or no pairing code is active (HTTP 410). Create a fresh code under DeckBridge Settings > Browser deck > Pair a device.";
+    if (code == 429) return "The bridge temporarily limited pairing attempts (HTTP 429). Wait before trying again; do not repeatedly submit codes.";
+    if (code == 409) return "The bridge has reached its paired-device limit (HTTP 409). Review the Browser deck device list before retrying.";
+    if (code == 404) return "Pairing endpoint not found (HTTP 404). Check the Browser deck port; the admin port is a different service.";
+    if (code != 200 && code != 201) return "Bridge pairing failed (HTTP " + String(code) + "). No new pairing was saved.";
+    if (!parsed || !result["token"].is<const char *>())
+        return "The server returned success but no readable pairing reply. Check the Browser deck port and paired-device list before creating another code.";
+    const String token = result["token"].as<String>();
+    if (token.length() < 16 || token.length() > 192)
+        return "The bridge reply contained an unsupported token. Check its paired-device list before creating another code.";
+    const String oldToken = target.token;
+    target.token = token;
+    if (!saveConfig(config)) {
+        target.token = oldToken;
+        return "The bridge accepted the code, but this screen could not save the pairing. Check the Mac device list before retrying.";
+    }
+    return "";
 }
 
 void returnToLauncher() {
@@ -312,6 +400,7 @@ void setup() {
         }
     }
     setupServer.on("/", HTTP_GET, setupPage);
+    setupServer.on("/status", HTTP_GET, statusPage);
     setupServer.on("/save", HTTP_POST, savePage);
     setupServer.onNotFound([]() { setupServer.send(404, "text/plain", "Not found"); });
     if (config.ssid.isEmpty()) showSetup();
@@ -321,7 +410,16 @@ void setup() {
 void loop() {
     pollConsole();
     if (setupOpen) setupServer.handleClient();
-    if (reconfigure) { reconfigure = false; stopHeldKey(); connectWiFi(); }
+    if (reconfigure) {
+        reconfigure = false;
+        stopHeldKey();
+        deckConnection.stop();
+        targetReconnectNeeded = true;
+        lastStatus = "";
+        // Pairing/address-only saves retain an already-connected LAN session.
+        if (reconfigureWifi) connectWiFi();
+        reconfigureWifi = false;
+    }
     const bool wifiConnected = WiFi.status() == WL_CONNECTED;
     if (setupOpen && setupShowsLan != wifiConnected) showSetupAddress();
     if (!wifiConnected && wifiWasConnected) {
@@ -332,21 +430,47 @@ void loop() {
     }
     wifiWasConnected = wifiConnected;
     if (wifiConnected) {
+        if (connectingAt || !hadWiFiConnection) {
+            connectingAt = 0;
+            targetReconnectNeeded = true;
+        }
         hadWiFiConnection = true;
-        if (connectingAt) { connectingAt = 0; if (!setupOpen) connectTarget(); }
         for (unsigned i = 0; i < 2; ++i) {
             if (!pendingCodes[i].isEmpty()) {
-                const bool ok = pairTarget(i);
+                setupMessage = "Pairing " + config.targets[i].name + "...";
+                pairingResults[i] = "Pairing...";
+                if (setupOpen) showSetupAddress();
+                const String error = pairTarget(i);
+                const bool ok = error.isEmpty();
                 pendingCodes[i] = "";
-                setupMessage = config.targets[i].name + (ok ? ": bridge pairing saved. Tap Setup to open your deck." : ": pairing failed. Create a new code in DeckBridge and try again.");
+                pairingResults[i] = ok ? "Bridge pairing saved" : error;
+                setupMessage = config.targets[i].name + (ok ? ": bridge pairing saved. Tap Done on the screen." : ": " + error);
+                targetReconnectNeeded = true;
+                if (setupOpen) showSetupAddress();
             }
         }
-        if (!setupOpen) deckConnection.loop();
+        if (!setupOpen) {
+            // A freshly obtained token must reach begin(), not a stale pre-pair copy.
+            if (targetReconnectNeeded && !pairingPending()) connectTarget();
+            deckConnection.loop();
+        }
     } else if (connectingAt && millis() - connectingAt > 15000) {
+        const bool hadCodes = pairingPending();
+        for (unsigned i = 0; i < 2; ++i) {
+            if (!pendingCodes[i].isEmpty()) {
+                pendingCodes[i] = "";
+                pairingResults[i] = "Wi-Fi failed; pairing was not attempted. Enter the code again.";
+            }
+        }
+        setupMessage = hadCodes ? "Wi-Fi connection failed; pairing was not attempted. Fix Wi-Fi and enter the code again." :
+                                  "Wi-Fi connection failed. Check Wi-Fi details and save again.";
+        connectingAt = 0;
+        reconfigureWifi = false;
         if (setupOpen && !setupHotspot) {
             startSetupHotspot();
             showSetupAddress();
         } else if (!setupOpen && !hadWiFiConnection) showSetup();
+        else if (setupOpen) showSetupAddress();
     }
     if (!setupOpen && !deckConnection.online()) {
         const bool wifi = WiFi.status() == WL_CONNECTED;
@@ -386,14 +510,8 @@ void loop() {
             } else if (setupOpen) showSetup();
             else connectTarget();
         } else if (action == deckui::Setup) {
-            if (setupOpen && WiFi.status() == WL_CONNECTED) {
-                setupServer.stop();
-                WiFi.softAPdisconnect(true);
-                setupHotspot = false;
-                WiFi.mode(WIFI_STA);
-                setupOpen = false;
-                connectTarget();
-            } else showSetup();
+            if (setupOpen) closeSetup();
+            else showSetup();
         } else if (action == deckui::Launcher) returnToLauncher();
     }
     delay(5);

@@ -41,6 +41,7 @@ tft_display screen;
 TouchDrvFT6X36 touch;
 bool displayReady = false, touchReady = false, deckVisible = false, pairedState = false;
 bool backlightPwm = false;
+bool setupVisible = false;
 uint8_t deckBrightness = 100;
 uint16_t *iconCache = nullptr;
 uint16_t iconSides[kMaxKeys] = {};
@@ -136,7 +137,7 @@ void controls() {
         const Rect box = footer(i);
         screen.fillRoundRect(box.x, box.y, box.w, box.h, 8, kSurface);
         screen.drawRoundRect(box.x, box.y, box.w, box.h, 8, kPink);
-        centered(labels[i], box.x + box.w / 2, box.y + 14, 2, kWhite);
+        centered(i == 1 && setupVisible ? "Done" : labels[i], box.x + box.w / 2, box.y + 14, 2, kWhite);
     }
 }
 
@@ -258,6 +259,15 @@ void brightness(uint8_t percent) {
     if (percent > 100) return;
     deckBrightness = percent;
     applyBrightness(deckVisible ? deckBrightness : 100);
+}
+
+void setupMode(bool open) {
+    if (setupVisible == open) return;
+    setupVisible = open;
+    if (displayReady) {
+        controls();
+        screen.display(false);
+    }
 }
 
 void deck(uint8_t cols, uint8_t rowCount, const char *target, bool paired) {

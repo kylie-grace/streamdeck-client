@@ -34,7 +34,8 @@ Required native checks:
 3. Pair with bridge via short code, store independent targets, reconnect with no
    stale icon/held state, revoke token and handle protocol upgrades visibly.
 4. Real official Elgato pairing/actions, press/hold/release, dynamic images,
-   page/profile changes and model switching on both Apple Silicon Macs.
+   page/profile changes and model switching on the work Apple Silicon Mac and
+   personal Intel Mac.
 5. Stress JPEG/BMP limits, malformed/oversized/truncated images, fragmentation,
    latest-image replacement, cumulative ACKs and image-update rate.
 6. Wi-Fi loss/recovery, bridge restart, unreachable host, failed pairing, setup
@@ -71,9 +72,37 @@ checks confirm GET and POST authenticate first and POST checks Origin before
 saving. This test starts no listener and does not exercise the SDK HTTP parser.
 Physical status confirmedv0.1.2, initial AP/open Setup, unconfigured Work Mac,
 253,219 free heap and8,187,680 free PSRAM bytes. UART timer return passed.
-Actual connected-LAN login and15s failed-Wi-Fi fallback remain untested.
+The owner has since accessed connected-LAN setup; bridge pairing failed. The
+15s failed-Wi-Fi fallback remains untested on hardware.
 
 The owner observed the setup screen. Firmware boot/status and the UART-requested
-timer return to Launcher passed. Physical footer touch, brightness, configured
-Wi-Fi, live Elgato images/actions and both Mac targets remain owner qualification.
+timer return to Launcher passed. Physical footer touch, brightness, Wi-Fi recovery,
+live Elgato images/actions and both Mac targets remain owner qualification.
 The current raw image/checksum/readme is hash-verified in the SD firmware library.
+
+## v0.1.3 setup candidate (source only)
+
+The new source preserves an already-connected Wi-Fi session for code/address-only
+saves, redirects successful POST saves with HTTP303 to GET `/`, and polls an
+authenticated, no-store `/status`. The response contains safe progress/result
+messages and token-present/pending booleans, never credentials, codes, tokens,
+SSID or the screen setup key. Browser updates use `textContent`; entered form
+fields are not replaced by polling. Polling ends on page close/auth failure or
+repeated unavailable responses.
+
+The middle footer reads **Done** while Setup is open, retaining Target and
+Launcher. Done refuses while a save/pair request is pending or Wi-Fi is offline.
+Each queued code is attempted once; results remain separately visible for both
+targets until the next explicit save. Additional saves return409 while pending.
+A15s Wi-Fi failure discards never-attempted codes with an explicit failure result,
+retains recovery Setup/AP access and permits correcting Wi-Fi through a new save.
+Closing Setup reconnects using the final saved token, after pairing processing.
+
+Required regression cases: unchanged-credential code save without Wi-Fi.begin;
+actual credential change and15s recovery; POST303/Location/no-store and refresh
+without resubmission; authenticated/unauthenticated status and secret exclusion;
+409 without mutation; independent target results; Done refusal and later success;
+pair-complete-before-deck-begin ordering and no automatic consumed-code retry.
+Physical LAN/browser/auth/Done behavior and real bridge/Elgato pairing remain
+unverified for this source revision. Host stand-ins do not establish radio,
+HTTP-parser, touchscreen or macOS behavior, nor identify the owner's prior failure.
