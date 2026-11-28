@@ -13,7 +13,7 @@
 static_assert(WEBSOCKETS_MAX_DATA_SIZE == 32768, "Mini BMP frames require the reviewed WebSockets fork");
 
 namespace {
-constexpr const char* kVersion = "0.1.6";
+constexpr const char* kVersion = "0.1.7";
 AppConfig config;
 DeckLink deckConnection;
 // While Setup is explicitly open, serve the AP and the normal LAN interfaces.
@@ -480,13 +480,25 @@ void loop() {
         } else if (!setupOpen && !hadWiFiConnection) showSetup();
         else if (setupOpen) showSetupAddress();
     }
-    if (!setupOpen && !deckConnection.online()) {
+    if (!setupOpen && deckConnection.online() && deckConnection.paired()) {
+        if (!lastStatus.isEmpty()) stopHeldKey(); // consume a status-page gesture during recovery
+        // A recovered grid replaces the offline page. Forget its render key so
+        // a later outage with the same reason still removes that grid again.
+        lastStatus = "";
+    } else if (!setupOpen) {
         const bool wifi = WiFi.status() == WL_CONNECTED;
         const auto &target = config.targets[config.active];
-        const String state = !wifi ? "Connecting to Wi-Fi" : target.host.isEmpty() || target.token.isEmpty() ? "Bridge setup needed" : String(deckConnection.status());
+        const bool configured = !target.host.isEmpty() && !target.token.isEmpty();
+        const String state = !wifi ? "Wi-Fi disconnected" : !configured ? "Bridge setup needed" : String(deckConnection.status());
         if (state != lastStatus) {
+            // A screen change must not carry a held key or pending Menu tap
+            // into the status page's different controls. Keep touchDown until
+            // lift so a still-held finger cannot become a new press there.
+            stopHeldKey();
             const String address = wifi ? WiFi.localIP().toString() : "Tap Setup to configure Wi-Fi";
-            deckui::status(state.c_str(), "Tap Target to switch Macs, or Setup to configure.", target.name.c_str(), address.c_str());
+            const char *title = !wifi || !configured ? state.c_str() :
+                                deckConnection.online() ? "Elgato unavailable" : "Stream Deck offline";
+            deckui::status(title, state.c_str(), target.name.c_str(), address.c_str());
             lastStatus = state;
         }
     }

@@ -219,8 +219,11 @@ struct DeckLink::Impl {
             state = elgato ? "Connected" : "Waiting for Elgato";
             lastPing = millis();
             deckui::brightness(level);
-            deckui::deck(columns, rowCount, target.name.c_str(), elgato);
+            // Prepare the identity while hidden and clear the prior session's
+            // icons before exposing a grid. A fresh welcome supplies a snapshot.
+            deckui::deck(columns, rowCount, target.name.c_str(), false);
             for (uint8_t key = 0; key < keyCount; ++key) deckui::icon(key, nullptr, 0);
+            if (elgato) deckui::deck(columns, rowCount, target.name.c_str(), true);
             return;
         }
         if (!live) return fail("Bridge protocol error", true);

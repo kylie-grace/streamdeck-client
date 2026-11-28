@@ -383,7 +383,7 @@ void deck(uint8_t cols, uint8_t rowCount, const char *target, bool paired) {
     const char *name = target ? target : "";
     const bool sameDeck = columns == cols && rows == rowCount &&
                           strncmp(deckTarget, name, sizeof(deckTarget) - 1) == 0;
-    if (sameDeck && deckVisible) {
+    if (sameDeck && deckVisible && paired) {
         const bool changed = pairedState != paired;
         pairedState = paired;
         applyBrightness(menuVisible ? 100 : deckBrightness);
@@ -405,9 +405,11 @@ void deck(uint8_t cols, uint8_t rowCount, const char *target, bool paired) {
         keys[key] = layout::keyRect(columns, rows, key);
     }
     pairedState = paired;
-    deckVisible = true;
+    // A live Bridge can outlast the Elgato socket. Keep its latest icon cache
+    // and layout, but expose no old keys while the main loop shows status.
+    deckVisible = paired;
     menuVisible = false;
-    drawDeck();
+    if (paired) drawDeck();
 }
 
 void icon(uint8_t key, const uint16_t *pixels, uint16_t side) {

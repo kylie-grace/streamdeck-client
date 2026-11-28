@@ -34,7 +34,8 @@ void brightness(uint8_t percent);
 void battery(const boardpower::Status &state);
 
 // Only 3x2 and 5x3 are accepted. Same layout/target preserves received icons;
-// changing either clears them. Key indices are row-major, starting at zero.
+// changing either clears them. Unpaired prepares/cache-updates the layout while
+// hiding the grid; paired restores it. Indices are row-major, starting at zero.
 void deck(uint8_t cols, uint8_t rows, const char *target, bool paired);
 
 // Synchronously copies an upright, host-endian RGB565 square, side <= 80.
