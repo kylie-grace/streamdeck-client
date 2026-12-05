@@ -1,4 +1,17 @@
-> **Freenove / Launcher integration:** read [FREENOVE_PLATFORM.md](FREENOVE_PLATFORM.md) for this branch's changes, build identity, license boundaries and actual qualification. Upstream documentation is preserved below.
+# Native Stream Deck client — Freenove FNK0104S edition
+
+This maintained source edition supports the Freenove touchscreen platform.
+Read [changes, build instructions and qualification](FREENOVE_PLATFORM.md) for this component's integration, tested version and limitations.
+
+**Recorded status:** Installed v0.1.7; Work Mac pairing/grid display reported; detailed actions/holds/profile/outage and Intel cases pending
+
+**Origin:** Independent source component of the Freenove platform; third-party authorship and notices remain credited separately.
+
+**Source license:** `MIT`. Dependencies and assets retain their separate terms.
+
+---
+
+## Preserved README
 
 # Native Stream Deck for Freenove FNK0104S
 
