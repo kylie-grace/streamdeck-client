@@ -1,3 +1,5 @@
+> **Freenove / Launcher integration:** read [FREENOVE_PLATFORM.md](FREENOVE_PLATFORM.md) for this branch's changes, build identity, license boundaries and actual qualification. Upstream documentation is preserved below.
+
 # Native Stream Deck for Freenove FNK0104S
 
 A native ESP32-S3 touchscreen client for [DeckBridge](https://github.com/lukasMega/DeckBridge).
