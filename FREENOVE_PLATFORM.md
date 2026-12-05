@@ -37,7 +37,7 @@ Use dynamic allocation rather than reserving all remaining flash for an app.
 
 ## Qualification
 
-Installed v0.1.7; Work Mac basic use reported; detailed actions/holds/profile/outage and Intel cases pending.
+Installed v0.1.7; Work Mac pairing/grid display reported; detailed actions/holds/profile/outage and Intel cases pending.
 
 Source inspection, host tests, successful compilation, ROM image verification
 and actual hardware/owner use are distinct. Detailed pedal/update/store, second
