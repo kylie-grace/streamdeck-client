@@ -13,6 +13,8 @@ Read [changes, build instructions and qualification](FREENOVE_PLATFORM.md) for t
 
 [Support for this fork](SUPPORT_FREENOVE.md) · [Contributing to this edition](CONTRIBUTING_FREENOVE.md)
 
+[Maintained repository](https://github.com/kylie-grace/streamdeck-client) · [Platform handbook](https://github.com/kylie-grace/esp32-platform)
+
 **Origin:** Independent source component of the Freenove platform; third-party authorship and notices remain credited separately.
 
 **Source license:** `MIT`. Dependencies and assets retain their separate terms.
