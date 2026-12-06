@@ -5,6 +5,14 @@ Read [changes, build instructions and qualification](FREENOVE_PLATFORM.md) for t
 
 **Recorded status:** Installed v0.1.7; Work Mac pairing/grid display reported; detailed actions/holds/profile/outage and Intel cases pending
 
+## What this edition adds
+
+- Render Mini/MK.2 button images natively and send touch down/up events to official Elgato actions.
+- Save two computer targets, with protected Wi-Fi setup and one active normal-LAN connection.
+- Keep the full-screen deck, Menu overlay, unavailable-state handling and checked Launcher return.
+
+[Support for this fork](SUPPORT_FREENOVE.md) · [Contributing to this edition](CONTRIBUTING_FREENOVE.md)
+
 **Origin:** Independent source component of the Freenove platform; third-party authorship and notices remain credited separately.
 
 **Source license:** `MIT`. Dependencies and assets retain their separate terms.
