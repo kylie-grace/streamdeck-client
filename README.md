@@ -19,7 +19,7 @@ Read [changes, build instructions and qualification](FREENOVE_PLATFORM.md) for t
 
 **Codex-assisted engineering under the owner's direction.** [Credits and original authorship](CREDITS_FREENOVE.md).
 
-[Maintained repository](https://github.com/kylie-grace/streamdeck-client)
+[Maintained repository](https://github.com/kylie-grace/streamdeck-client) · [Platform handbook](https://github.com/kylie-grace/freenove-app-deck)
 
 **Origin:** Independent source component of the Freenove platform; third-party authorship and notices remain credited separately.
 
