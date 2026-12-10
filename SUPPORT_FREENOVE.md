@@ -1,6 +1,6 @@
 # Support: Native Stream Deck client for Freenove
 
-[Maintained repository](https://github.com/kylie-grace/streamdeck-client) · [Platform handbook](https://github.com/kylie-grace/esp32-platform)
+[Maintained repository](https://github.com/kylie-grace/streamdeck-client)
 
 Report this edition's changes in [this maintained repository](https://github.com/kylie-grace/streamdeck-client/issues) when its Issues feature is enabled.
 

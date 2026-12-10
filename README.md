@@ -1,3 +1,7 @@
+![AppDeck component branding](docs/freenove/assets/streamdeck-client.svg)
+
+AppDeck component branding illustration, not a screenshot.
+
 # Native Stream Deck client — Freenove FNK0104S edition
 
 This maintained source edition supports the Freenove touchscreen platform.
@@ -13,11 +17,15 @@ Read [changes, build instructions and qualification](FREENOVE_PLATFORM.md) for t
 
 [Support for this fork](SUPPORT_FREENOVE.md) · [Contributing to this edition](CONTRIBUTING_FREENOVE.md)
 
-[Maintained repository](https://github.com/kylie-grace/streamdeck-client) · [Platform handbook](https://github.com/kylie-grace/esp32-platform)
+**Codex-assisted engineering under the owner's direction.** [Credits and original authorship](CREDITS_FREENOVE.md).
+
+[Maintained repository](https://github.com/kylie-grace/streamdeck-client)
 
 **Origin:** Independent source component of the Freenove platform; third-party authorship and notices remain credited separately.
 
 **Source license:** `MIT`. Dependencies and assets retain their separate terms.
+
+Media notices: [AppDeck-Artwork-LICENSE.txt](docs/freenove/assets/licenses/AppDeck-Artwork-LICENSE.txt).
 
 ---
 

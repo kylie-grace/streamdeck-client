@@ -1,6 +1,6 @@
 # Contributing: Native Stream Deck client Freenove integration
 
-[Maintained repository](https://github.com/kylie-grace/streamdeck-client) · [Platform handbook](https://github.com/kylie-grace/esp32-platform)
+[Maintained repository](https://github.com/kylie-grace/streamdeck-client)
 
 Start with [the component guide](FREENOVE_PLATFORM.md), [support requirements](SUPPORT_FREENOVE.md) and the preserved upstream README. Private-workstation references in historical docs describe provenance; contributors should use their own explicit tool/cache/temp paths.
 
